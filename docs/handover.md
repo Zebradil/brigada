@@ -5,8 +5,8 @@
 2026-12-24, one unattended session builds v1.
 
 - M0 to M3, M4a and M5 are on `main`.
-- M4b (`internal/core`), worktree `.worktrees/wt-261224-041539-m4b-core`: fix round running (stale statuses, refused
-  pods, double runs, counters). It touches recovery, so the same reviewer verifies it before it lands.
+- M4b (`internal/core`, and changes to `internal/kube`), worktree `.worktrees/wt-261224-041539-m4b-core`, commit 783bdad:
+  reviewed, fixed, gate passed. The reviewer verifies the fixes, since they touch recovery; then it lands.
 - Idle probe of M0 runs on scale sets `homelab-brigada-idle-a` and `-b` in the test repository; the first gets its job
   after 06:25 CET, the second as late as possible.
 - Next: land M4b, then M6.
