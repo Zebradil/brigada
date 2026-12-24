@@ -4,12 +4,11 @@
 
 2026-12-24, one unattended session builds v1.
 
-- M0 and M1 are done. The other milestones have one worktree each under `.worktrees/`, branches
-  `wt/261224-041539-<milestone>`:
-  - M4a (`internal/kube`) and M5 (`internal/sizing`): reviewed and fixed, landing on `main` one after the other.
-  - M3 (`internal/agent`): implemented, in review. To fix: `RUNNER_ROOT` defaults to `/home/runner`.
-  - M2 (`internal/github`): implemented, in review. To fix: T7 retries for 10 minutes.
-  - M4b (`internal/core`): being implemented.
+- M0, M1, M4a (`internal/kube`) and M5 (`internal/sizing`) are on `main`. The others have one worktree each under
+  `.worktrees/`, branches `wt/261224-041539-<milestone>`:
+  - M2 (`internal/github`) and M3 (`internal/agent`): implemented and reviewed, fix rounds running. M3's also changes
+    `internal/kube`: the job message reaches the agent through a memory volume and is deleted before the Worker starts.
+  - M4b (`internal/core`): implemented, in review.
 - Idle probe of M0 runs on scale sets `homelab-brigada-idle-a` and `-b` in the test repository; the first gets its job
   after 06:25 CET, the second as late as possible.
 - Next: land each milestone after gate, review and fixes, then M6.
