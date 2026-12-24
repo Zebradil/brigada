@@ -1,0 +1,148 @@
+# The benchmark behind the comparison in the README. Copy it to .github/workflows/ of a repository that both an ARC scale
+# set labelled homelab and a brigada scale set labelled homelab-brigada serve, and push it as the branch below.
+name: arc-vs-brigada
+on: {push: {branches: ['arc-vs-brigada']}}
+permissions: {}
+jobs:
+  arc-chain-1:
+    runs-on: homelab
+    timeout-minutes: 10
+    steps:
+      - run: |
+          s=$(date +%s%N); head -c 6000000000 /dev/zero | sha256sum; echo "work_ms $(( ($(date +%s%N)-s)/1000000 ))"
+  arc-chain-2:
+    runs-on: homelab
+    timeout-minutes: 10
+    needs: arc-chain-1
+    steps:
+      - run: |
+          s=$(date +%s%N); head -c 6000000000 /dev/zero | sha256sum; echo "work_ms $(( ($(date +%s%N)-s)/1000000 ))"
+  arc-chain-3:
+    runs-on: homelab
+    timeout-minutes: 10
+    needs: arc-chain-2
+    steps:
+      - run: |
+          s=$(date +%s%N); head -c 6000000000 /dev/zero | sha256sum; echo "work_ms $(( ($(date +%s%N)-s)/1000000 ))"
+  arc-chain-4:
+    runs-on: homelab
+    timeout-minutes: 10
+    needs: arc-chain-3
+    steps:
+      - run: |
+          s=$(date +%s%N); head -c 6000000000 /dev/zero | sha256sum; echo "work_ms $(( ($(date +%s%N)-s)/1000000 ))"
+  arc-chain-5:
+    runs-on: homelab
+    timeout-minutes: 10
+    needs: arc-chain-4
+    steps:
+      - run: |
+          s=$(date +%s%N); head -c 6000000000 /dev/zero | sha256sum; echo "work_ms $(( ($(date +%s%N)-s)/1000000 ))"
+  arc-chain-6:
+    runs-on: homelab
+    timeout-minutes: 10
+    needs: arc-chain-5
+    steps:
+      - run: |
+          s=$(date +%s%N); head -c 6000000000 /dev/zero | sha256sum; echo "work_ms $(( ($(date +%s%N)-s)/1000000 ))"
+  arc-chain-7:
+    runs-on: homelab
+    timeout-minutes: 10
+    needs: arc-chain-6
+    steps:
+      - run: |
+          s=$(date +%s%N); head -c 6000000000 /dev/zero | sha256sum; echo "work_ms $(( ($(date +%s%N)-s)/1000000 ))"
+  arc-chain-8:
+    runs-on: homelab
+    timeout-minutes: 10
+    needs: arc-chain-7
+    steps:
+      - run: |
+          s=$(date +%s%N); head -c 6000000000 /dev/zero | sha256sum; echo "work_ms $(( ($(date +%s%N)-s)/1000000 ))"
+  brg-chain-1:
+    runs-on: homelab-brigada
+    timeout-minutes: 10
+    steps:
+      - run: |
+          s=$(date +%s%N); head -c 6000000000 /dev/zero | sha256sum; echo "work_ms $(( ($(date +%s%N)-s)/1000000 ))"
+  brg-chain-2:
+    runs-on: homelab-brigada
+    timeout-minutes: 10
+    needs: brg-chain-1
+    steps:
+      - run: |
+          s=$(date +%s%N); head -c 6000000000 /dev/zero | sha256sum; echo "work_ms $(( ($(date +%s%N)-s)/1000000 ))"
+  brg-chain-3:
+    runs-on: homelab-brigada
+    timeout-minutes: 10
+    needs: brg-chain-2
+    steps:
+      - run: |
+          s=$(date +%s%N); head -c 6000000000 /dev/zero | sha256sum; echo "work_ms $(( ($(date +%s%N)-s)/1000000 ))"
+  brg-chain-4:
+    runs-on: homelab-brigada
+    timeout-minutes: 10
+    needs: brg-chain-3
+    steps:
+      - run: |
+          s=$(date +%s%N); head -c 6000000000 /dev/zero | sha256sum; echo "work_ms $(( ($(date +%s%N)-s)/1000000 ))"
+  brg-chain-5:
+    runs-on: homelab-brigada
+    timeout-minutes: 10
+    needs: brg-chain-4
+    steps:
+      - run: |
+          s=$(date +%s%N); head -c 6000000000 /dev/zero | sha256sum; echo "work_ms $(( ($(date +%s%N)-s)/1000000 ))"
+  brg-chain-6:
+    runs-on: homelab-brigada
+    timeout-minutes: 10
+    needs: brg-chain-5
+    steps:
+      - run: |
+          s=$(date +%s%N); head -c 6000000000 /dev/zero | sha256sum; echo "work_ms $(( ($(date +%s%N)-s)/1000000 ))"
+  brg-chain-7:
+    runs-on: homelab-brigada
+    timeout-minutes: 10
+    needs: brg-chain-6
+    steps:
+      - run: |
+          s=$(date +%s%N); head -c 6000000000 /dev/zero | sha256sum; echo "work_ms $(( ($(date +%s%N)-s)/1000000 ))"
+  brg-chain-8:
+    runs-on: homelab-brigada
+    timeout-minutes: 10
+    needs: brg-chain-7
+    steps:
+      - run: |
+          s=$(date +%s%N); head -c 6000000000 /dev/zero | sha256sum; echo "work_ms $(( ($(date +%s%N)-s)/1000000 ))"
+  arc-burst1:
+    needs: [arc-chain-8, brg-chain-8]
+    runs-on: homelab
+    timeout-minutes: 10
+    strategy: {matrix: {i: [1, 2, 3]}}
+    steps:
+      - run: |
+          s=$(date +%s%N); head -c 6000000000 /dev/zero | sha256sum; echo "work_ms $(( ($(date +%s%N)-s)/1000000 ))"
+  brg-burst1:
+    needs: [arc-burst1]
+    runs-on: homelab-brigada
+    timeout-minutes: 10
+    strategy: {matrix: {i: [1, 2, 3]}}
+    steps:
+      - run: |
+          s=$(date +%s%N); head -c 6000000000 /dev/zero | sha256sum; echo "work_ms $(( ($(date +%s%N)-s)/1000000 ))"
+  arc-burst2:
+    needs: [brg-burst1]
+    runs-on: homelab
+    timeout-minutes: 10
+    strategy: {matrix: {i: [1, 2, 3]}}
+    steps:
+      - run: |
+          s=$(date +%s%N); head -c 6000000000 /dev/zero | sha256sum; echo "work_ms $(( ($(date +%s%N)-s)/1000000 ))"
+  brg-burst2:
+    needs: [arc-burst2]
+    runs-on: homelab-brigada
+    timeout-minutes: 10
+    strategy: {matrix: {i: [1, 2, 3]}}
+    steps:
+      - run: |
+          s=$(date +%s%N); head -c 6000000000 /dev/zero | sha256sum; echo "work_ms $(( ($(date +%s%N)-s)/1000000 ))"
