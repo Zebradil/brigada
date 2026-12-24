@@ -92,7 +92,8 @@ func TestTemplateErrors(t *testing.T) {
 		"runner as init":          `{containers: [{name: runner}], initContainers: [{name: runner}]}`,
 		"service account token": `{containers: [{name: runner}],
 			volumes: [{name: t, projected: {sources: [{serviceAccountToken: {path: t}}]}}]}`,
-		"reserved volume": `{containers: [{name: runner}], volumes: [{name: brigada-job}]}`,
+		"reserved Secret volume": `{containers: [{name: runner}], volumes: [{name: brigada-secret}]}`,
+		"reserved volume":        `{containers: [{name: runner}], volumes: [{name: brigada-job}]}`,
 	} {
 		tmpl, err := ParseTemplate([]byte("spec: " + spec))
 		if err != nil {
@@ -132,7 +133,13 @@ func TestJ3_Pod(t *testing.T) {
 		inits = append(inits, i.Name)
 	}
 	equal(t, "init containers", inits, []string{"brigada-agent", "prepare", "job-meter"})
-	equal(t, "install", s.InitContainers[0].Command, []string{"/brigada-agent", "install", "/brigada/bin"})
+	equal(t, "install", s.InitContainers[0].Command, []string{"/brigada-agent", "install", "/brigada/bin",
+		"/brigada/secret", "/brigada/job/files"})
+	equal(t, "init mounts", s.InitContainers[0].VolumeMounts, []corev1.VolumeMount{
+		{Name: "brigada-bin", MountPath: "/brigada/bin"},
+		{Name: "brigada-secret", MountPath: "/brigada/secret", ReadOnly: true},
+		{Name: "brigada-job", MountPath: "/brigada/job"},
+	})
 	equal(t, "agent image", s.InitContainers[0].Image, "agent-image")
 
 	r := s.Containers[0]
@@ -146,7 +153,7 @@ func TestJ3_Pod(t *testing.T) {
 	equal(t, "mounts", r.VolumeMounts, []corev1.VolumeMount{
 		{Name: "work", MountPath: "/work"},
 		{Name: "brigada-bin", MountPath: "/brigada/bin", ReadOnly: true},
-		{Name: "brigada-job", MountPath: "/brigada/job", ReadOnly: true},
+		{Name: "brigada-job", MountPath: "/brigada/job"},
 		{Name: "brigada-control", MountPath: "/brigada/control", ReadOnly: true},
 	})
 	equal(t, "requests", quantities(r.Resources.Requests),
@@ -156,7 +163,17 @@ func TestJ3_Pod(t *testing.T) {
 	secret := s.Volumes[2].Secret
 	equal(t, "Secret", secret.SecretName, "app-1-job")
 	equal(t, "Secret mode", *secret.DefaultMode, 0o444)
-	equal(t, "control file", s.Volumes[3].DownwardAPI.Items, []corev1.DownwardAPIVolumeFile{{
+	equal(t, "memory volume", *s.Volumes[3].EmptyDir, corev1.EmptyDirVolumeSource{Medium: corev1.StorageMediumMemory})
+	// J1: steps run in the other containers and must not reach the job message.
+	mounts := map[string][]string{}
+	for _, c := range slices.Concat(s.InitContainers, s.Containers) {
+		for _, m := range c.VolumeMounts {
+			mounts[m.Name] = append(mounts[m.Name], c.Name)
+		}
+	}
+	equal(t, "containers with the Secret", mounts[s.Volumes[2].Name], []string{"brigada-agent"})
+	equal(t, "containers with the memory volume", mounts[s.Volumes[3].Name], []string{"brigada-agent", "runner"})
+	equal(t, "control file", s.Volumes[4].DownwardAPI.Items, []corev1.DownwardAPIVolumeFile{{
 		Path:     "cancel",
 		FieldRef: &corev1.ObjectFieldSelector{FieldPath: "metadata.annotations['brigada.zebradil.dev/cancel']"},
 	}})

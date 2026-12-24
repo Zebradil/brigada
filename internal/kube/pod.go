@@ -19,13 +19,16 @@ const (
 	runner = "runner"    // the template's main container
 	meter  = "job-meter" // the template's optional usage sidecar
 
-	// brigada's init container and volumes.
+	// brigada's init container and volumes. The job's files go from the Secret into memory, where the agent can delete
+	// them before a step runs.
 	agentContainer = "brigada-agent"
 	binVolume      = "brigada-bin"
+	secretVolume   = "brigada-secret"
 	jobVolume      = "brigada-job"
 	controlVolume  = "brigada-control"
 
 	binDir     = "/brigada/bin"
+	secretDir  = "/brigada/secret"
 	jobDir     = "/brigada/job"
 	controlDir = "/brigada/control"
 
@@ -62,7 +65,7 @@ func checkTemplate(t *corev1.PodTemplateSpec) error {
 		}
 	}
 	for _, v := range t.Spec.Volumes {
-		if v.Name == binVolume || v.Name == jobVolume || v.Name == controlVolume {
+		if slices.Contains([]string{binVolume, secretVolume, jobVolume, controlVolume}, v.Name) {
 			return fmt.Errorf("volume name %s is reserved", v.Name)
 		}
 		if v.Projected != nil && slices.ContainsFunc(v.Projected.Sources,
@@ -105,9 +108,11 @@ func (c *Cluster) pod(job *core.Job, size core.Size) *corev1.Pod {
 	}
 	s.Volumes = append(s.Volumes,
 		corev1.Volume{Name: binVolume, VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}},
-		// Readable by everyone, since the template may lack an fsGroup. Only the runner mounts it.
-		corev1.Volume{Name: jobVolume, VolumeSource: corev1.VolumeSource{
+		// Readable by everyone, since the template may lack an fsGroup. Only the init container mounts it.
+		corev1.Volume{Name: secretVolume, VolumeSource: corev1.VolumeSource{
 			Secret: &corev1.SecretVolumeSource{SecretName: job.Name + jobSuffix, DefaultMode: new(int32(0o444))}}},
+		corev1.Volume{Name: jobVolume, VolumeSource: corev1.VolumeSource{
+			EmptyDir: &corev1.EmptyDirVolumeSource{Medium: corev1.StorageMediumMemory}}},
 		corev1.Volume{Name: controlVolume, VolumeSource: corev1.VolumeSource{
 			DownwardAPI: &corev1.DownwardAPIVolumeSource{Items: []corev1.DownwardAPIVolumeFile{{
 				Path:     "cancel",
@@ -115,10 +120,15 @@ func (c *Cluster) pod(job *core.Job, size core.Size) *corev1.Pod {
 			}}}}},
 	)
 	s.InitContainers = slices.Insert(s.InitContainers, 0, corev1.Container{
-		Name:         agentContainer,
-		Image:        c.agentImage,
-		Command:      []string{"/brigada-agent", "install", binDir},
-		VolumeMounts: []corev1.VolumeMount{{Name: binVolume, MountPath: binDir}},
+		Name:    agentContainer,
+		Image:   c.agentImage,
+		Command: []string{"/brigada-agent", "install", binDir, secretDir, jobDir + "/files"},
+		VolumeMounts: []corev1.VolumeMount{
+			{Name: binVolume, MountPath: binDir},
+			{Name: secretVolume, MountPath: secretDir, ReadOnly: true},
+			{Name: jobVolume, MountPath: jobDir},
+		},
+		// The job's files count against the memory limit. A Secret holds at most 1 MiB.
 		Resources: corev1.ResourceRequirements{
 			Requests: corev1.ResourceList{
 				corev1.ResourceCPU: resource.MustParse("10m"), corev1.ResourceMemory: resource.MustParse("16Mi")},
@@ -142,7 +152,7 @@ func (c *Cluster) pod(job *core.Job, size core.Size) *corev1.Pod {
 	r.TerminationMessagePath, r.TerminationMessagePolicy = "", ""
 	r.VolumeMounts = append(r.VolumeMounts,
 		corev1.VolumeMount{Name: binVolume, MountPath: binDir, ReadOnly: true},
-		corev1.VolumeMount{Name: jobVolume, MountPath: jobDir, ReadOnly: true},
+		corev1.VolumeMount{Name: jobVolume, MountPath: jobDir},
 		corev1.VolumeMount{Name: controlVolume, MountPath: controlDir, ReadOnly: true},
 	)
 	// Other resources of the template, such as devices, stay.

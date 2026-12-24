@@ -30,9 +30,9 @@ Numbered rules; tests name the rule they cover. "Must" is meant literally. Terms
 
 ## 3. Running a job
 
-- **J1** After `acquirejob`, brigada saves the job Secret before anything else, then creates the pod. The Secret holds the job message as received and the runner's `.runner` file; never `.credentials`, `.credentials_rsaparams`, the session ID or the App key.
+- **J1** After `acquirejob`, brigada saves the job Secret before anything else, then creates the pod. The Secret holds the job message as received and the runner's `.runner` file; never `.credentials`, `.credentials_rsaparams`, the session ID or the App key. Only the init container mounts it: job steps must not find the message, which holds the job token and all secrets.
 - **J2** One name identifies the runner registration, the pod and, with a suffix, both Secrets.
-- **J3** The pod is the configured template with: an init container that installs the agent, the agent as the command of the container `runner`, the job Secret and the control file mounted, resources from sizing, `restartPolicy: Never`, no service account token, no service links.
+- **J3** The pod is the configured template with: an init container that installs the agent and copies the job Secret's files into a memory volume, the agent as the command of the container `runner`, the memory volume (writable) and the control file mounted there, resources from sizing, `restartPolicy: Never`, no service account token, no service links.
 - **J4** Before creating the pod, brigada marks the job Secret as started. A marked job whose pod is missing is never started again: its pod was lost. Exception: the create call itself failed and the pod does not exist.
 - **J5** brigada renews the lock every 60 seconds from acquire until the container `runner` has started. A failed renewal is retried every 10 seconds. "Job not found" means the job is over on GitHub: brigada deletes the pod and reports nothing.
 - **J6** The job fails when the container `runner` has not started within `podStartTimeout`, or 2 minutes before the job token expires, whichever is earlier. The annotation carries the last scheduling or waiting reason.
@@ -40,7 +40,7 @@ Numbered rules; tests name the rule they cover. "Must" is meant literally. Terms
 
 ## 4. The agent
 
-- **A1** The agent renews the lock once before it starts the Worker, with up to 5 tries 10 seconds apart; then every 60 seconds, a failure being retried every 10 seconds.
+- **A1** The agent reads the job's files and deletes them; if it cannot, it does not start the Worker. It renews the lock once before it starts the Worker, with up to 5 tries 10 seconds apart; then every 60 seconds, a failure being retried every 10 seconds.
 - **A2** It writes `.runner` into `RUNNER_ROOT` (default `/home/runner`, the root of the official image; the unpatched Worker ignores the variable and uses the parent of its `bin`), starts the Worker with `spawnclient <in> <out>` and sends the job message as frame 1 (UTF-16LE) within 30 seconds.
 - **A3** The Worker gets the container's environment plus `GITHUB_ACTIONS=true` and `CI=true` unless set, without variables that start with `BRIGADA_`.
 - **A4** Cancel: when the control file holds a cancel timeout, the agent sends frame 2 once. After max(timeout, 60 s) - 15 s it kills the Worker's process group.

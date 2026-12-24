@@ -19,7 +19,7 @@ brigada is one controller process and one agent binary, shipped in one image.
 | Package | Owns | Must not import |
 | --- | --- | --- |
 | `cmd/brigada` | Flags, configuration, wiring, HTTP server | |
-| `cmd/brigada-agent` | `install <dir>` and `run` | `internal/core`, `internal/kube`, client-go |
+| `cmd/brigada-agent` | `install <bin dir> <secret dir> <job dir>` and `run` | `internal/core`, `internal/kube`, client-go |
 | `internal/core` | Units, demand, recovery, decisions of spec chapters 1, 3, 5, 6 | GitHub or Kubernetes types |
 | `internal/github` | Scale sets, takers (chapter 2), completing and renewing for the controller | Kubernetes |
 | `internal/runservice` | Job message fields, `renewjob`, `completejob`. Shared by controller and agent | |
@@ -40,7 +40,7 @@ GitHub scale set ──demand──▶ core ──creates──▶ unit
 unit: Taker.Take ─▶ Store.SaveJob ─▶ Sizer.Size ─▶ Executor.Start ─▶ Executor events ─▶ finish ─▶ clean up
             │                                              ▲
             └── Taker.WaitCancel ── cancel ────────────────┘
-job pod:  init container copies the agent ─▶ agent: renew, start Worker, feed message ─▶ exit code
+job pod:  init container copies agent and files ─▶ agent: take files, renew, start Worker, feed message ─▶ exit code
 ```
 
 A unit is written as one straight function over saved state: each step first checks whether it is already done.
@@ -51,7 +51,7 @@ Recovery is starting that function with what the listing returned; there is no s
 | Object | Name | Holds |
 | --- | --- | --- |
 | Secret, kind `taker` | `<name>-taker` | The forge's opaque state: registration credentials, session ID, job reference |
-| Secret, kind `job` | `<name>-job` | Files for the agent; annotations: job key, run, times, "started" mark, cancel |
+| Secret, kind `job` | `<name>-job` | Files for the agent, mounted only in the init container; annotations: job key, run, times, "started" mark, cancel |
 | Pod, kind `job` | `<name>` | The job |
 
 Labels: `app.kubernetes.io/managed-by: brigada`, `brigada.zebradil.dev/kind`, `brigada.zebradil.dev/scale-set`.
