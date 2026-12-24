@@ -87,7 +87,9 @@ const (
 	Missing Phase = "missing" // no such pod
 	Waiting Phase = "waiting" // the main container has not started
 	Running Phase = "running"
-	Ended   Phase = "ended" // the main container ended, or it never will start
+	// Ended: the main container ended, or it never will start. Also when the pod's deletion is overdue, since its node
+	// is lost then.
+	Ended Phase = "ended"
 )
 
 // Status is a snapshot of a job pod.
