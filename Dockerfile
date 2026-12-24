@@ -6,5 +6,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags=
     -o /out/ ./cmd/brigada ./cmd/brigada-agent
 
 FROM gcr.io/distroless/static-debian13:nonroot
-COPY --from=build /out/brigada /out/brigada-agent /
-ENTRYPOINT ["/brigada"]
+COPY --from=build /out/brigada-agent /
+# Not in the root: job pods mount volumes below /brigada.
+COPY --from=build /out/brigada /usr/local/bin/
+ENTRYPOINT ["/usr/local/bin/brigada"]
