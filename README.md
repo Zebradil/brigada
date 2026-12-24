@@ -59,11 +59,11 @@ Measured with eleven repositories, one scale set each:
 
 ### How this was measured
 
-One run on 2026-12-24 on a k3s cluster whose three workers have laptop CPUs, with `minRunners: 0` and enough free room for every pod: a chain
-of eight jobs on each side at the same time, then bursts of three in turn. Each job hashes 6 GB of zeros. Both sides had
-the runner image on the nodes already, and ARC's runner pods carried a small metrics sidecar. The workflow is in
-[`test/benchmark`](test/benchmark/arc-vs-brigada.yaml). Expect other numbers on other clusters, and other versions of ARC
-were not tested.
+One run on 2026-12-24 on a k3s cluster whose three workers have laptop CPUs, with `minRunners: 0` and enough free room
+for every pod: a chain of eight jobs on each side at the same time, then bursts of three in turn. Each job hashes 6 GB
+of zeros. Both sides had the runner image on the nodes already, and ARC's runner pods carried a small metrics sidecar.
+The workflow is in [`test/benchmark`](test/benchmark/arc-vs-brigada.yaml). Expect other numbers on other clusters, and
+other versions of ARC were not tested.
 
 ## Documents
 
