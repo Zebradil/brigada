@@ -1,0 +1,6 @@
+version: "2"
+linters:
+  enable: [bodyclose, errorlint, misspell, nolintlint, unconvert, unparam]
+  settings:
+    errcheck:
+      exclude-functions: [(io.Closer).Close, (net/http.ResponseWriter).Write, io.WriteString]
