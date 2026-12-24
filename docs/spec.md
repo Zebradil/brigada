@@ -58,7 +58,7 @@ Numbered rules; tests name the rule they cover. "Must" is meant literally. Terms
 - **E4** `completejob` answers "job not found": the job was already completed. That is success. Other failures are retried for 5 minutes with T11's backoff.
 - **E5** The annotation reaches GitHub within 30 seconds of the pod's death.
 - **E6** Cancel arrives on the taker's broker session, which stays open for the whole job. Before the pod's container started, brigada deletes the pod and completes the job as `canceled`. After that it writes the timeout into the pod's cancel annotation, which the kubelet mirrors into the control file, and deletes the pod 30 seconds after the timeout if it still runs.
-- **E7** Clean-up: usage record, then pod, job Secret, broker session, registration, taker Secret, in this order. Each step may find its object gone. The taker Secret goes last because it leads to the others.
+- **E7** Clean-up: usage record, then pod, job Secret, registration, broker session, taker Secret, in this order. A registration that is still busy keeps its session. Each step may find its object gone. The taker Secret goes last because it leads to the others.
 
 ## 6. Restart
 
