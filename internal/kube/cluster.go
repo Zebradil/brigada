@@ -8,10 +8,13 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -29,6 +32,7 @@ import (
 
 const (
 	callTimeout = 30 * time.Second
+	repeatFor   = 10 * time.Second // a create call that the API server answered with an error of its own
 	recheck     = 5 * time.Second
 	// lostAfter is how long after its grace period a deleted pod may still exist before its node counts as lost.
 	lostAfter = 30 * time.Second
@@ -111,11 +115,50 @@ func (c *Cluster) Run(ctx context.Context) { c.informer.RunWithContext(ctx) }
 func (c *Cluster) Start(ctx context.Context, job *core.Job, size core.Size) error {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
-	_, err := c.pods.Create(ctx, c.pod(job, size), metav1.CreateOptions{})
-	if apierrors.IsAlreadyExists(err) {
-		return nil
+	pod := c.pod(job, size)
+	var giveUp time.Time // set once the pod may exist although the call failed
+	for wait := 250 * time.Millisecond; ; wait = min(2*wait, 2*time.Second) {
+		refused, err := c.create(ctx, pod)
+		status, answered := errors.AsType[*apierrors.StatusError](err)
+		switch {
+		case err == nil, apierrors.IsAlreadyExists(err):
+			return nil
+		case refused && giveUp.IsZero():
+			return fmt.Errorf("%w: %w", core.ErrRefused, apiError("create pod", err))
+		case !refused && (!answered || status.ErrStatus.Code < 500):
+			return apiError("create pod", err)
+		}
+		// The name makes it safe to repeat the call at once: a pod that exists already is this job's.
+		if giveUp.IsZero() {
+			giveUp = time.Now().Add(repeatFor)
+		}
+		if time.Now().Add(wait).After(giveUp) {
+			return apiError("create pod", err)
+		}
+		select {
+		case <-ctx.Done():
+			return apiError("create pod", err)
+		case <-time.After(wait):
+		}
 	}
-	return apiError("create pod", err)
+}
+
+// create makes one call. refused means that a failed one certainly had no effect: the API server turned it down, or was
+// never reached.
+func (c *Cluster) create(ctx context.Context, pod *corev1.Pod) (refused bool, err error) {
+	// The error does not tell: a dial that hangs ends with ctx, like a wait for the answer. One connection is enough for
+	// doubt, because the client may repeat a call on its own.
+	var dialing, connected atomic.Bool
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		GetConn: func(string) { dialing.Store(true) },
+		GotConn: func(httptrace.GotConnInfo) { connected.Store(true) },
+	})
+	_, err = c.pods.Create(ctx, pod, metav1.CreateOptions{})
+	if e, ok := errors.AsType[*apierrors.StatusError](err); ok {
+		code := e.ErrStatus.Code
+		return code >= 400 && code < 500 && code != http.StatusRequestTimeout, err
+	}
+	return dialing.Load() && !connected.Load(), err
 }
 
 // Cancel implements core.Executor (E6). The annotation holds the timeout in Go's duration syntax, such as "5m0s".
@@ -143,8 +186,9 @@ func (c *Cluster) Delete(ctx context.Context, name string) error {
 	return apiError("delete pod", err)
 }
 
-// Watch implements core.Executor. It stays silent until Run has listed the pods. The status of a missing pod keeps
-// everything last seen of it.
+// Watch implements core.Executor. It stays silent until Run has listed the pods. The first status comes from the API
+// server, since the informer's cache keeps its old state during an outage and for a while after it. The status of a
+// missing pod keeps everything last seen of it.
 func (c *Cluster) Watch(ctx context.Context, name string) <-chan core.Status {
 	out := make(chan core.Status, 1)
 	go func() {
@@ -185,11 +229,12 @@ func (c *Cluster) watch(ctx context.Context, name string, send func(core.Status)
 	for ctx.Err() == nil {
 		var retry, overdue <-chan time.Time
 		known := true
-		if pod := c.cached(name); pod != nil {
+		cached := c.cached(name)
+		if cached != nil && sent != nil {
 			informed = true
 			// A lagging informer may still show a pod that the API server has already reported missing.
-			if !gone || last == nil || pod.UID != last.UID {
-				last, gone = newer(last, pod), false
+			if !gone || last == nil || cached.UID != last.UID {
+				last, gone = newer(last, cached), false
 			}
 		} else if pod := c.lastOfDeleted(w); pod != nil {
 			last, gone = newer(last, pod), true
@@ -201,7 +246,9 @@ func (c *Cluster) watch(ctx context.Context, name string, send func(core.Status)
 			pod, err := c.get(ctx, name)
 			switch {
 			case apierrors.IsNotFound(err):
-				gone = true
+				if gone = true; last == nil {
+					last = cached // The informer has yet to hear of its end.
+				}
 			case err != nil:
 				known = false
 				if ctx.Err() == nil {

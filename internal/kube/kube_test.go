@@ -238,6 +238,7 @@ func TestR1_RecordsRoundTrip(t *testing.T) {
 		Job: *job("app-1"), Acquired: at, Started: true, Canceled: at.Add(time.Nanosecond),
 		CancelTimeout: 5*time.Minute + 1,
 		Size:          core.Size{CPU: 0.1 + 0.2, MemoryRequest: 1<<53 + 1, MemoryLimit: 7, Reason: "oom"},
+		Verdict:       core.Verdict{Failure: "start_timeout", Text: " \"<node>\" & \\n\n\t\u2028тест 🧪… ", Reported: true},
 	}
 	full.Expires = at.Add(time.Hour)
 	full.Files = map[string][]byte{"message.json": {0, 0xff, '\n'}, "runner.json": []byte("{}")}
@@ -278,6 +279,7 @@ func TestR1_RecordsRoundTrip(t *testing.T) {
 	}
 	equal(t, "labels", secret.Labels, map[string]string{labelManagedBy: "brigada", labelKind: "job",
 		labelScaleSet: "set-a"})
+	equal(t, "files for the agent", secret.Data, full.Files)
 
 	for range 2 { // deleting what is gone already is a success
 		for _, err := range []error{
@@ -825,6 +827,46 @@ func TestWatchRetriesReading(t *testing.T) {
 		up.Store(true)
 		time.Sleep(recheck)
 		equal(t, "after the retry", next(t, ch).Phase, core.Missing)
+	})
+}
+
+// TestWatchStartsFresh: the informer still shows a waiting pod, as after an outage of the API server.
+func TestWatchStartsFresh(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		client, stream := fake.NewClientset(), watch.NewFake()
+		client.PrependWatchReactor("pods", func(clienttesting.Action) (bool, watch.Interface, error) {
+			return true, stream, nil
+		})
+		var down atomic.Bool
+		client.PrependReactor("get", "pods", func(clienttesting.Action) (bool, runtime.Object, error) {
+			return down.Load(), nil, apierrors.NewServiceUnavailable("restarting")
+		})
+		c := cluster(t, client)
+		if err := c.Start(t.Context(), job("app-1"), size); err != nil {
+			t.Fatal(err)
+		}
+		go c.Run(t.Context())
+		synctest.Wait()
+		equal(t, "in the cache", c.cached("app-1") != nil, true)
+
+		setStatus(t, client, runnerIs(corev1.ContainerState{Running: &corev1.ContainerStateRunning{StartedAt: at(0)}}))
+		down.Store(true)
+		ch := c.Watch(t.Context(), "app-1")
+		time.Sleep(time.Minute)
+		silent(t, ch)
+		down.Store(false)
+		time.Sleep(recheck)
+		equal(t, "after the outage", next(t, ch).Phase, core.Running)
+
+		if err := c.Delete(t.Context(), "app-1"); err != nil {
+			t.Fatal(err)
+		}
+		ch = c.Watch(t.Context(), "app-1")
+		st := next(t, ch)
+		equal(t, "deleted", st.Phase, core.Missing)
+		equal(t, "reason", st.Reason, "the job's pod was deleted")
+		time.Sleep(time.Minute)
+		silent(t, ch) // The cache must not bring the pod back.
 	})
 }
 

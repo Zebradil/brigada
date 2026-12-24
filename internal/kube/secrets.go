@@ -28,6 +28,7 @@ const (
 	annStarted       = prefix + "started"
 	annCanceled      = prefix + "canceled"
 	annCancelTimeout = prefix + "cancel-timeout"
+	annVerdict       = prefix + "verdict"
 )
 
 // SaveTaker implements core.Store.
@@ -46,7 +47,12 @@ func (c *Cluster) SaveJob(ctx context.Context, r core.JobRecord) error {
 	if err != nil {
 		return err
 	}
+	verdict, err := json.Marshal(r.Verdict)
+	if err != nil {
+		return err
+	}
 	a[annSize] = string(size)
+	a[annVerdict] = string(verdict)
 	a[annStarted] = strconv.FormatBool(r.Started)
 	a[annCancelTimeout] = r.CancelTimeout.String()
 	for key, t := range map[string]time.Time{annExpires: r.Expires, annAcquired: r.Acquired, annCanceled: r.Canceled} {
@@ -67,13 +73,14 @@ func jobRecord(s *corev1.Secret) (core.JobRecord, error) {
 			Files: s.Data,
 		},
 	}
-	var errs [6]error
+	var errs [7]error
 	r.Expires, errs[0] = parseTime(a[annExpires])
 	r.Acquired, errs[1] = parseTime(a[annAcquired])
 	r.Canceled, errs[2] = parseTime(a[annCanceled])
 	r.CancelTimeout, errs[3] = time.ParseDuration(a[annCancelTimeout])
 	r.Started, errs[4] = strconv.ParseBool(a[annStarted])
 	errs[5] = json.Unmarshal([]byte(a[annSize]), &r.Size)
+	errs[6] = json.Unmarshal([]byte(a[annVerdict]), &r.Verdict)
 	if err := errors.Join(errs[:]...); err != nil {
 		return r, fmt.Errorf("unreadable annotations on Secret %s: %w", s.Name, err)
 	}

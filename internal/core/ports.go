@@ -15,6 +15,8 @@ var (
 	ErrTakerGone = errors.New("taker is gone")
 	// ErrTakerBusy: the taker cannot be closed because it has been given a job.
 	ErrTakerBusy = errors.New("taker has a job")
+	// ErrRefused: the executor has certainly not created the pod.
+	ErrRefused = errors.New("pod was refused")
 )
 
 // Key identifies a job across runs, spelled as the forge does.
@@ -118,10 +120,13 @@ type Report struct {
 
 // Executor runs jobs in pods.
 type Executor interface {
-	// Start creates the job's pod. A pod of that name that exists already is success.
+	// Start creates the job's pod. A pod of that name that exists already is success. The error wraps ErrRefused only
+	// when it is certain that there is no pod, as with an exceeded quota; after any other error there may be one, and
+	// the job fails unless that pod shows up.
 	Start(ctx context.Context, job *Job, size Size) error
 	// Watch sends the pod's status, first the current one and then every change, until ctx ends; then it closes the
-	// channel. A slow reader gets only the latest status. A pod being deleted keeps its phase until it is gone.
+	// channel. The first status is read fresh; nothing is sent while it cannot be read. A slow reader gets only the
+	// latest status. A pod being deleted keeps its phase until it is gone.
 	Watch(ctx context.Context, name string) <-chan Status
 	// Cancel tells the agent to cancel the job within timeout.
 	Cancel(ctx context.Context, name string, timeout time.Duration) error
@@ -145,6 +150,17 @@ type JobRecord struct {
 	// Canceled and CancelTimeout are set when the forge has cancelled the job.
 	Canceled      time.Time
 	CancelTimeout time.Duration
+	// Verdict is set before core deletes the pod of a job it fails, and when it has reported the failure, so that a
+	// restarted controller reports and counts the same.
+	Verdict Verdict
+}
+
+// Verdict is why core fails a job that its Worker did not complete.
+type Verdict struct {
+	Failure string `json:"failure"` // for the metrics, one of a few words
+	Text    string `json:"text"`    // for the annotation
+	// Reported: the forge has accepted it, so the job is over.
+	Reported bool `json:"reported"`
 }
 
 // Listing is everything the cluster holds.
