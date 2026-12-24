@@ -13,6 +13,6 @@ file.
 Steps run as the user of the agent and the Worker. Measured on 2026-12-24, and the same for the stock runner on ARC: with
 the kernel's `ptrace_scope=1` a step cannot open their memory, but it can write to the diagnostic socket that the Worker,
 a .NET program, opens in `/tmp`. .NET lets a client of that socket request a memory dump. So the agent starts the Worker
-with `DOTNET_EnableDiagnostics=0`, which turns the socket off according to .NET's documentation; this was not checked in a
-job. Steps inherit the variable: .NET debuggers and profilers do not work in jobs unless the workflow or the pod template
-sets it to 1. In the pod template that opens the Worker's socket again.
+with `DOTNET_EnableDiagnostics=0`. CI starts GitHub's Worker both ways: with the variable there is no socket, without it
+there is one. Steps inherit the variable: .NET debuggers and profilers do not work in jobs unless the workflow or the pod
+template sets it to 1. In the pod template that opens the Worker's socket again.

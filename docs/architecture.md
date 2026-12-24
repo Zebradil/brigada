@@ -66,7 +66,7 @@ Labels: `app.kubernetes.io/managed-by: brigada`, `brigada.zebradil.dev/kind`, `b
 ## Testing
 
 - `internal/github`: an `httptest` server plays scale set service, broker and run service, and misbehaves on request.
-- `internal/agent`: a small test binary plays the Worker.
+- `internal/agent`: a small test binary plays the Worker. CI also starts GitHub's Worker in its official image (A3).
 - `internal/kube`: client-go's fake clientset; a test sets pod status by hand.
 - `internal/core`: in-memory fakes. Recovery is tested by stopping the controller after every single step.
 - Real GitHub and a real cluster: the acceptance run, [acceptance.md](acceptance.md).
