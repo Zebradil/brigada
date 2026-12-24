@@ -63,7 +63,7 @@ Numbered rules; tests name the rule they cover. "Must" is meant literally. Terms
 ## 6. Restart
 
 - **R1** All state is in the cluster: taker Secrets, job Secrets, pods. A restarted controller lists them once and continues every taker and job from where it stood.
-- **R2** SIGTERM stops the controller without touching takers, jobs or pods; only the message sessions are closed. It exits within 10 seconds.
+- **R2** SIGTERM stops the controller without touching takers, jobs or pods; only the message sessions are closed. Core stops within 10 seconds, the process within 25.
 - **R3** Killing the controller between any two steps loses no job and runs none twice.
 - **R4** A job that ended while the controller was down is finished under chapter 5 after the restart.
 - **R5** A job Secret or pod without a taker Secret is deleted after the first full listing.

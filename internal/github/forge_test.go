@@ -105,7 +105,7 @@ func TestD1_ScaleSetDeleted(t *testing.T) {
 		g := f.forge()
 		for range 2 {
 			taker, _ := g.Taker(repository, name, nil)
-			if _, err := taker.Take(t.Context(), f.save); err == nil {
+			if _, err := f.take(taker); err == nil {
 				return
 			}
 			f.change(func() { f.scaleSet, f.saved, f.job = nil, nil, requestID; delete(f.runners, name) })

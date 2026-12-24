@@ -33,7 +33,8 @@ func newMetrics(reg prometheus.Registerer) *metrics {
 		jobInfo: gauge("brigada_job_info", "1 for every job from its acquisition to the end of its clean-up.",
 			"pod", "workflow", "job", "run_id"),
 		versionMismatch: f.NewGauge(prometheus.GaugeOpts{Name: "brigada_runner_version_mismatch",
-			Help: "1 when the Worker of the last finished job had another version than the configured runnerVersion."}),
+			Help: "1 when the forge rejected the configured runnerVersion, or when the Worker of the last finished job had " +
+				"another version."}),
 		completed: counter("brigada_jobs_completed_total",
 			"Finished jobs by result: succeeded, failed, canceled, skipped, abandoned, or unknown when the forge had "+
 				"ended the job before brigada learned its result.", "workflow", "job", "result"),

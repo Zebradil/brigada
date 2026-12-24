@@ -51,6 +51,9 @@ func New(cfg Config, f Forge, e Executor, s Store, z Sizer, reg prometheus.Regis
 // Ready reports whether the saved state has been listed and every taker and job in it continues.
 func (c *Controller) Ready() bool { return c.ready.Load() }
 
+// RunnerVersionRejected tells the controller that the forge does not accept the configured RunnerVersion (T10).
+func (c *Controller) RunnerVersionRejected() { c.metrics.versionMismatch.Set(1) }
+
 // Run works until ctx ends. It then leaves takers, jobs and pods as they are, for the next controller to continue. It
 // returns an error when a part of it did not stop in time.
 func (c *Controller) Run(ctx context.Context) error {

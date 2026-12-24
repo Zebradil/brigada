@@ -14,11 +14,22 @@ import (
 	"github.com/zebradil/brigada/internal/runservice"
 )
 
-func (f *fake) mustTake(taker core.Taker) *core.Job {
-	f.t.Helper()
+// take calls Take again after a failure, as core does.
+func (f *fake) take(taker core.Taker) (*core.Job, error) {
 	ctx, cancel := context.WithTimeout(f.t.Context(), 24*time.Hour)
 	defer cancel()
-	job, err := taker.Take(ctx, f.save)
+	for {
+		job, err := taker.Take(ctx, f.save)
+		if err == nil || errors.Is(err, core.ErrTakerGone) || ctx.Err() != nil {
+			return job, err
+		}
+		time.Sleep(time.Second)
+	}
+}
+
+func (f *fake) mustTake(taker core.Taker) *core.Job {
+	f.t.Helper()
+	job, err := f.take(taker)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -401,12 +412,12 @@ func TestT11_Retry(t *testing.T) {
 			t.Errorf("got %q", f.ops)
 		}
 	})
-	play(t, func(t *testing.T, f *fake) { // a rate limit that the library leaves to its caller
-		f.offer()
+	play(t, func(t *testing.T, f *fake) { // D8: core repeats a refused registration, but not before GitHub wants it
 		f.script["register"] = []answer{{code: 403, retryAfter: "20"}}
-		f.mustTake(f.taker())
-		if got := gaps(f.times("register")); !slices.Equal(got, []time.Duration{20 * time.Second}) {
-			t.Errorf("retried after %v", got)
+		start := time.Now()
+		_, err := f.taker().Take(t.Context(), f.save)
+		if err == nil || time.Since(start) != 20*time.Second || f.count("register") != 1 || f.failures() != "[register]" {
+			t.Errorf("%v after %v, got %q, failures %v", err, time.Since(start), f.ops, f.failed)
 		}
 	})
 	for _, op := range []string{"register", "poll"} { // nobody waits for a day

@@ -130,7 +130,7 @@ func (t *taker) retry(ctx context.Context, op string, err error, attempt int, mo
 	return sleep(ctx, wait)
 }
 
-// Take implements core.Taker.
+// Take implements core.Taker. A failed registration ends it, since core backs off for the whole repository (D8).
 func (t *taker) Take(ctx context.Context, save core.SaveFunc) (*core.Job, error) {
 	if err := t.register(ctx, save); err != nil {
 		return nil, err
@@ -176,35 +176,38 @@ func (t *taker) Take(ctx context.Context, save core.SaveFunc) (*core.Job, error)
 // register makes the just-in-time registration unless the state has one.
 func (t *taker) register(ctx context.Context, save core.SaveFunc) error {
 	s, _ := t.current()
-	for attempt := 0; s.JIT == ""; attempt++ {
-		stale := t.named
-		if !t.named {
-			if err := t.store(ctx, save, s); err != nil {
-				return err
-			}
-			t.named = true
-		}
-		jit, r, err := t.registerOnce(ctx, stale, attempt > 0)
-		if err != nil {
-			if err := t.retry(ctx, "register", err, attempt, maxWait); err != nil {
-				return err
-			}
-			continue
-		}
-		s.JIT, s.RunnerID = jit.EncodedJITConfig, int64(jit.Runner.ID)
-		t.mu.Lock()
-		t.runner = r
-		t.mu.Unlock()
+	if s.JIT != "" {
+		return nil
+	}
+	stale := t.named
+	if !t.named {
 		if err := t.store(ctx, save, s); err != nil {
 			return err
 		}
+		t.named = true
 	}
-	return nil
+	jit, r, err := t.registerOnce(ctx, stale)
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		t.f.cfg.Failed(t.repository, "register")
+		if e, ok := errors.AsType[*apiError](err); ok && e.retryAfter > 0 {
+			if err := sleep(ctx, min(e.retryAfter, maxWait)); err != nil {
+				return err
+			}
+		}
+		return err
+	}
+	s.JIT, s.RunnerID = jit.EncodedJITConfig, int64(jit.Runner.ID)
+	t.mu.Lock()
+	t.runner = r
+	t.mu.Unlock()
+	return t.store(ctx, save, s)
 }
 
-// registerOnce makes one attempt. It first removes a registration of the same name if there may be a stale one. lookUp
-// means that the known scale set ID may be wrong.
-func (t *taker) registerOnce(ctx context.Context, stale, lookUp bool) (
+// registerOnce first removes a registration of the same name if there may be a stale one.
+func (t *taker) registerOnce(ctx context.Context, stale bool) (
 	*scaleset.RunnerScaleSetJitRunnerConfig, *runner, error) {
 	c, err := t.f.client(t.repository)
 	if err != nil {
@@ -218,7 +221,7 @@ func (t *taker) registerOnce(ctx context.Context, stale, lookUp bool) (
 	t.f.mu.Lock()
 	id := t.f.scaleSets[t.repository]
 	t.f.mu.Unlock()
-	if id == 0 || lookUp {
+	if id == 0 {
 		if id, err = t.f.scaleSet(ctx, c, t.repository); err != nil {
 			return nil, nil, err
 		}
@@ -227,7 +230,14 @@ func (t *taker) registerOnce(ctx context.Context, stale, lookUp bool) (
 	setting := &scaleset.RunnerScaleSetJitRunnerSetting{Name: s.Name, WorkFolder: "_work"}
 	jit, err := c.GenerateJitRunnerConfig(ctx, setting, id)
 	if err != nil {
-		return nil, nil, fromLibrary("register", err)
+		err = fromLibrary("register", err)
+		if answered(err, "register", http.StatusNotFound) {
+			// The scale set is gone: the next attempt looks it up.
+			t.f.mu.Lock()
+			delete(t.f.scaleSets, t.repository)
+			t.f.mu.Unlock()
+		}
+		return nil, nil, err
 	}
 	if jit.Runner == nil {
 		return nil, nil, errors.New("just-in-time configuration without a runner")
