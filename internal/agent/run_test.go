@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -32,6 +33,10 @@ type sim struct {
 	exited  chan int
 	killed  time.Duration
 	report  chan Report
+	exit    int // of the agent, valid after the report
+	// complete answers completions, noted in completed; nil fails them all.
+	complete  func(ctx context.Context) error
+	completed []time.Duration
 }
 
 // simulate starts the agent. renew answers renewals, noted in s.renewed; nil always succeeds.
@@ -52,12 +57,23 @@ func simulate(t *testing.T, renew func(ctx context.Context, s *sim) error, test 
 				}
 				return renew(ctx, s)
 			},
+			complete: func(ctx context.Context) error {
+				s.completed = append(s.completed, s.now())
+				if s.complete == nil {
+					return errServer
+				}
+				return s.complete(ctx)
+			},
 			start: func() (*process, error) {
 				s.started = true
 				return &process{agentEnd, s.exited, func() { s.killed = s.now(); s.exited <- 137 }}, nil
 			},
 		}
-		go func() { s.report <- s.a.run(t.Context()) }()
+		go func() {
+			var r Report
+			r, s.exit = s.a.run(t.Context())
+			s.report <- r
+		}()
 		test(s)
 	})
 }
@@ -243,6 +259,197 @@ func TestA4_Cancel(t *testing.T) {
 	}
 }
 
+// shutDown sends the signal while the agent is idle and lets it act as far as it can without time passing.
+func (s *sim) shutDown() {
+	synctest.Wait()
+	s.signals <- syscall.SIGTERM
+	synctest.Wait()
+}
+
+// sleep also lets everything happen that is due at its end.
+func (s *sim) sleep(d time.Duration) {
+	time.Sleep(d)
+	synctest.Wait()
+}
+
+func (s *sim) exits(code int) {
+	s.Helper()
+	if s.exit != code {
+		s.Errorf("exit code %d, want %d", s.exit, code)
+	}
+}
+
+func TestA5_AgentCompletes(t *testing.T) {
+	const shutDown = "the job's pod was shut down while the job was running"
+	success := func(context.Context) error { return nil }
+	for _, worker := range []int{1, 102, 137} {
+		t.Run("Worker exits "+strconv.Itoa(worker), func(t *testing.T) {
+			simulate(t, nil, func(s *sim) {
+				s.complete = success
+				s.frame(newJobRequest, "the job")
+				time.Sleep(90 * time.Second)
+				s.shutDown()
+				s.frame(runnerShutdown, "")
+				if s.now() != 90*time.Second {
+					t.Errorf("shutdown frame after %s, want 90s", s.now())
+				}
+				s.cancel("5m0s") // too late
+				s.shutDown()     // so is a second signal
+				s.sleep(time.Hour)
+				if len(s.renewed) != 2 || len(s.completed) != 1 || s.killed != 0 {
+					t.Errorf("renewals at %v, completions at %v, killed at %s; want two, one, never",
+						s.renewed, s.completed, s.killed)
+				}
+				s.exited <- worker
+				s.noFrame()
+				s.ends(worker, shutDown)
+				s.exits(102)
+			})
+		})
+	}
+	t.Run("Worker does not read its job and is killed", func(t *testing.T) {
+		simulate(t, nil, func(s *sim) {
+			s.complete = success
+			s.shutDown()
+			s.ends(137, shutDown)
+			s.exits(102)
+			if s.killed != 30*time.Second {
+				t.Errorf("killed after %s, want 30s", s.killed)
+			}
+		})
+	})
+	t.Run("retry after an error", func(t *testing.T) {
+		simulate(t, nil, func(s *sim) {
+			s.complete = func(context.Context) error {
+				if len(s.completed) == 1 {
+					return errServer
+				}
+				return nil
+			}
+			s.frame(newJobRequest, "the job")
+			s.shutDown()
+			s.frame(runnerShutdown, "")
+			if s.now() != time.Second {
+				t.Errorf("shutdown frame after %s, want 1s", s.now())
+			}
+			s.exited <- 1
+			s.ends(1, shutDown)
+			s.exits(102)
+		})
+	})
+	t.Run("renewal finds the job over during the completion", func(t *testing.T) {
+		simulate(t, func(_ context.Context, s *sim) error {
+			if len(s.renewed) > 1 {
+				return runservice.ErrNotFound
+			}
+			return nil
+		}, func(s *sim) {
+			s.complete = func(context.Context) error { time.Sleep(time.Second); return nil }
+			s.frame(newJobRequest, "the job")
+			time.Sleep(59500 * time.Millisecond)
+			s.shutDown()
+			s.shutDown() // changes nothing
+			s.frame(runnerShutdown, "")
+			s.sleep(time.Hour)
+			if len(s.renewed) != 2 || len(s.completed) != 1 || s.killed != 0 {
+				t.Errorf("renewals at %v, completions at %v, killed at %s; want two, one, never",
+					s.renewed, s.completed, s.killed)
+			}
+			s.exited <- 1
+			s.noFrame()
+			s.ends(1, shutDown)
+			s.exits(102)
+		})
+	})
+	t.Run("Worker crashes during the completion", func(t *testing.T) {
+		simulate(t, nil, func(s *sim) {
+			s.complete = func(context.Context) error { time.Sleep(time.Second); return nil }
+			s.frame(newJobRequest, "the job")
+			s.shutDown()
+			s.exited <- 134
+			s.ends(134, shutDown)
+			s.exits(102)
+		})
+	})
+}
+
+func TestA5_AgentCannotComplete(t *testing.T) {
+	hang := func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }
+	for name, c := range map[string]struct {
+		complete func(context.Context) error
+		tries    int
+		frame    time.Duration
+	}{
+		"errors":      {nil, 2, time.Second},
+		"no answer":   {hang, 2, 5 * time.Second},
+		"job is over": {func(context.Context) error { return runservice.ErrNotFound }, 1, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			simulate(t, nil, func(s *sim) {
+				s.complete = c.complete
+				s.frame(newJobRequest, "the job")
+				s.shutDown()
+				s.frame(runnerShutdown, "")
+				if s.now() != c.frame || len(s.completed) != c.tries {
+					t.Errorf("shutdown frame after %s, completions at %v; want %s, %d", s.now(), s.completed, c.frame, c.tries)
+				}
+				s.sleep(time.Minute)
+				if len(s.renewed) != 2 {
+					t.Errorf("renewals at %v, want them to go on", s.renewed)
+				}
+				s.exited <- 102
+				s.noFrame()
+				s.ends(102, "")
+				s.exits(102)
+			})
+		})
+	}
+	t.Run("and the Worker crashes", func(t *testing.T) {
+		simulate(t, nil, func(s *sim) {
+			s.frame(newJobRequest, "the job")
+			s.shutDown()
+			s.exited <- 134
+			s.ends(134, "the Worker exited with code 134")
+			s.exits(1)
+		})
+	})
+}
+
+func TestA5_WorkerEndsFirst(t *testing.T) {
+	t.Run("together with the signal", func(t *testing.T) {
+		for range 20 { // select picks one of both at random
+			simulate(t, func(_ context.Context, s *sim) error {
+				start := s.a.start
+				s.a.start = func() (*process, error) {
+					s.exited <- 100
+					s.signals <- syscall.SIGTERM
+					return start()
+				}
+				return nil
+			}, func(s *sim) {
+				s.ends(100, "")
+				s.exits(100)
+				if len(s.completed) != 0 {
+					t.Error("the agent completed the job as well")
+				}
+			})
+		}
+	})
+	t.Run("during the completion", func(t *testing.T) {
+		simulate(t, nil, func(s *sim) {
+			s.complete = func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }
+			s.frame(newJobRequest, "the job")
+			s.shutDown()
+			s.exited <- 100
+			s.ends(100, "")
+			s.exits(100)
+			if s.now() != 0 {
+				t.Errorf("ended after %s, want at once", s.now())
+			}
+		})
+	})
+}
+
 func TestA5_Signals(t *testing.T) {
 	t.Run("signal alone never kills", func(t *testing.T) {
 		simulate(t, nil, func(s *sim) {
@@ -285,8 +492,8 @@ func TestA5_Signals(t *testing.T) {
 			s.cancel("5m0s")
 			s.signals <- syscall.SIGTERM
 			s.frame(cancelRequest, "")
-			if s.now() != 0 {
-				t.Errorf("cancel frame after %s, want it with the signal", s.now())
+			if s.now() != 0 || len(s.completed) != 0 {
+				t.Errorf("cancel frame after %s, completions at %v; want it with the signal, none", s.now(), s.completed)
 			}
 			s.exited <- 103
 			s.noFrame()
@@ -341,9 +548,9 @@ func TestA6_JobGone(t *testing.T) {
 
 func TestWorkerExitsWhileFrameWaits(t *testing.T) {
 	simulate(t, nil, func(s *sim) {
+		s.complete = func(context.Context) error { return runservice.ErrNotFound }
 		time.Sleep(time.Second)
-		s.signals <- syscall.SIGTERM
-		synctest.Wait()
+		s.shutDown()
 		s.exited <- 134
 		s.ends(134, "the Worker exited with code 134")
 		if s.now() != time.Second {
@@ -356,17 +563,22 @@ func TestStartFails(t *testing.T) {
 	a := &agent{log: slog.New(slog.DiscardHandler), cancelFile: filepath.Join(t.TempDir(), "cancel"),
 		renew: func(context.Context) error { return nil },
 		start: func() (*process, error) { return nil, &os.PathError{Path: "/secret", Err: syscall.ENOENT} }}
-	r := a.run(t.Context())
-	if want := (Report{1, neverRan, "", "could not start the Worker: no such file or directory"}); r != want {
-		t.Errorf("report %+v, want %+v", r, want)
+	r, exit := a.run(t.Context())
+	if want := (Report{1, neverRan, "", "could not start the Worker: no such file or directory"}); r != want || exit != 1 {
+		t.Errorf("report %+v, exit code %d; want %+v, 1", r, exit, want)
 	}
 }
 
 func TestA7_ExitCode(t *testing.T) {
-	for worker, want := range map[int]int{neverRan: 1, 0: 1, 1: 1, 99: 1, 100: 100, 103: 103, 105: 105, 106: 1, 134: 1} {
-		if got := newReport(worker, "").exitCode(); got != want {
-			t.Errorf("Worker exit %d gives %d, want %d", worker, got, want)
-		}
+	for worker, want := range map[int]int{0: 1, 1: 1, 99: 1, 100: 100, 103: 103, 105: 105, 106: 1, 134: 1} {
+		simulate(t, nil, func(s *sim) {
+			s.frame(newJobRequest, "the job")
+			s.exited <- worker
+			<-s.report
+			if s.exit != want {
+				t.Errorf("Worker exit %d gives %d, want %d", worker, s.exit, want)
+			}
+		})
 	}
 }
 

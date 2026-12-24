@@ -91,7 +91,8 @@ func stockWorker(scenario string) {
 		os.Exit(100)
 	case "control":
 		typ, _, _ := readFrame(in)
-		os.Exit(100 + map[uint32]int{cancelRequest: 3, runnerShutdown: 2}[typ])
+		// After a shutdown the Worker finds the job completed and fails, see TestA5_SignalToProcess.
+		os.Exit(map[uint32]int{cancelRequest: 103, runnerShutdown: 1}[typ])
 	case "crash":
 		_ = syscall.Kill(os.Getpid(), syscall.SIGKILL)
 		time.Sleep(time.Minute) // the signal may take a moment
@@ -150,14 +151,19 @@ type pod struct {
 	cmd            *exec.Cmd
 	renewals       atomic.Int32
 	renewalArrived chan struct{}
+	completions    chan string
 }
 
 // startPod runs the agent with the Worker of the scenario. renew answers renewals; nil extends the lock.
 func startPod(t *testing.T, scenario string, renew http.HandlerFunc, env ...string) *pod {
 	t.Helper()
-	p := &pod{T: t, dir: t.TempDir(), renewalArrived: make(chan struct{}, 10)}
+	p := &pod{T: t, dir: t.TempDir(), renewalArrived: make(chan struct{}, 10), completions: make(chan string, 10)}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
+		if r.URL.Path == "/run/completejob" && r.Header.Get("Authorization") == "Bearer "+token {
+			p.completions <- string(body)
+			return
+		}
 		if r.URL.Path != "/run/renewjob" || r.Header.Get("Authorization") != "Bearer "+token ||
 			string(body) != `{"jobId":"job-1","planId":"plan-1"}` {
 			t.Errorf("unexpected request %s %s", r.URL.Path, body)
@@ -287,7 +293,12 @@ func TestA5_SignalToProcess(t *testing.T) {
 		p := startPod(t, "control", nil)
 		p.seen()
 		_ = p.cmd.Process.Signal(sig)
-		p.ends(102, Report{V: 1, WorkerExit: 102})
+		p.ends(102, Report{V: 1, WorkerExit: 1, Reason: shutdownText})
+		want := `{"annotations":[{"level":"FAILURE","message":"` + shutdownText + `","title":"brigada"}],` +
+			`"billingOwnerId":"","conclusion":"failed","jobId":"job-1","planId":"plan-1"}`
+		if got := <-p.completions; got != want {
+			t.Errorf("completed with %s, want %s", got, want)
+		}
 	}
 }
 

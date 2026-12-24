@@ -34,7 +34,17 @@ const (
 	// GitHub gives a cancelled job at least cancelMin; the Worker is killed cancelMargin earlier.
 	cancelMin    = time.Minute
 	cancelMargin = 15 * time.Second
-	neverRan     = -1 // Report.WorkerExit without a Worker
+	// Together at most 5 seconds of the pod's grace period, which the Worker needs to end its steps.
+	completeTries   = 2
+	completeTimeout = 2 * time.Second // each
+	completePause   = time.Second
+
+	neverRan     = -1  // Report.WorkerExit without a Worker
+	agentFailed  = 1   // exit code: the job is not completed
+	workerFailed = 102 // the Worker's exit code for a job it completed as failed
+
+	shutdownText = "the job's pod was shut down while the job was running: " +
+		"it was deleted or evicted, or its node was drained"
 )
 
 // Report is the termination message. It has the JSON form of core.Report, which the agent must not import.
@@ -49,13 +59,8 @@ func newReport(workerExit int, reason string) Report {
 	return Report{V: 1, WorkerExit: workerExit, Reason: oneLine(reason)}
 }
 
-// exitCode passes on only the codes with which the Worker says that it completed the job itself.
-func (r Report) exitCode() int {
-	if r.WorkerExit >= 100 && r.WorkerExit <= 105 {
-		return r.WorkerExit
-	}
-	return 1
-}
+// completedJob tells the exit codes with which the Worker says that it completed the job itself.
+func completedJob(workerExit int) bool { return workerExit >= 100 && workerExit <= 105 }
 
 // oneLine makes s fit for a termination message, which the kubelet cuts at 4096 bytes.
 func oneLine(s string) string {
@@ -83,15 +88,16 @@ func Run() int {
 
 	root := cmp.Or(os.Getenv("RUNNER_ROOT"), "/home/runner")
 	var r Report
+	exit := agentFailed
 	if a, err := load(log, signals, root); err != nil {
 		r = newReport(neverRan, err.Error())
 	} else {
-		r = a.run(context.Background())
+		r, exit = a.run(context.Background())
 	}
 	if r.WorkerExit != neverRan {
 		r.WorkerVersion = workerVersion(filepath.Join(root, "_diag"))
 	}
-	log.Info("job ended", "exit_code", r.exitCode(), "worker_exit", r.WorkerExit, "worker_version", r.WorkerVersion,
+	log.Info("job ended", "exit_code", exit, "worker_exit", r.WorkerExit, "worker_version", r.WorkerVersion,
 		"reason", r.Reason)
 	b, err := json.Marshal(r)
 	if err == nil {
@@ -100,7 +106,7 @@ func Run() int {
 	if err != nil {
 		log.Error("could not write the termination message", "error", cause(err))
 	}
-	return r.exitCode()
+	return exit
 }
 
 // newClient returns a client that opens a connection per request: a reused one that has died silently would fail every
@@ -151,7 +157,8 @@ func load(log *slog.Logger, signals <-chan os.Signal, root string) (*agent, erro
 			_, err := msg.Renew(ctx, client)
 			return err
 		},
-		start: func() (*process, error) { return startWorker(worker, workerEnv(os.Environ(), root), os.Getpid() == 1) },
+		complete: func(ctx context.Context) error { return msg.Complete(ctx, client, "failed", shutdownText) },
+		start:    func() (*process, error) { return startWorker(worker, workerEnv(os.Environ(), root), os.Getpid() == 1) },
 	}, nil
 }
 
@@ -161,20 +168,22 @@ type agent struct {
 	cancelFile string
 	signals    <-chan os.Signal
 	renew      func(context.Context) error
+	complete   func(context.Context) error // as failed, with shutdownText
 	start      func() (*process, error)
 
 	cancelProblem string // logged last
 }
 
-func (a *agent) run(ctx context.Context) Report {
+// run returns the report and the exit code of the process.
+func (a *agent) run(ctx context.Context) (Report, int) {
 	poll := time.NewTicker(time.Second)
 	defer poll.Stop()
 	if reason := a.takeLock(ctx, poll.C); reason != "" {
-		return newReport(neverRan, reason)
+		return newReport(neverRan, reason), agentFailed
 	}
 	w, err := a.start()
 	if err != nil {
-		return newReport(neverRan, "could not start the Worker: "+cause(err))
+		return newReport(neverRan, "could not start the Worker: "+cause(err)), agentFailed
 	}
 	a.log.Info("Worker started")
 
@@ -187,7 +196,9 @@ func (a *agent) run(ctx context.Context) Report {
 	defer w.in.Close() // ends a write the Worker did not read
 	fed, gone := make(chan struct{}), make(chan struct{})
 	wg.Go(func() { a.feed(w.in, fed, control) })
-	wg.Go(func() { a.keepLock(ctx, gone) })
+	renewing, stopRenewing := context.WithCancel(ctx)
+	defer stopRenewing()
+	wg.Go(func() { a.keepLock(renewing, gone) })
 
 	// The Worker reads a single frame after its job, so only the first one counts.
 	sent := false
@@ -224,20 +235,56 @@ func (a *agent) run(ctx context.Context) Report {
 			killAfter(max(timeout, cancelMin)-cancelMargin, "the Worker did not end within the cancel timeout")
 		}
 	}
+	var completion chan error // open while the agent completes the job
+	completed := false
+	end := func(code int) (Report, int) {
+		if completion != nil && !completedJob(code) {
+			completed = <-completion == nil
+		}
+		switch {
+		case completed:
+			return newReport(code, shutdownText), workerFailed
+		case completedJob(code):
+			return newReport(code, ""), code
+		}
+		return newReport(code, cmp.Or(killed, "the Worker exited with code "+strconv.Itoa(code))), agentFailed
+	}
 	for {
+		// From the signal on, the job ends as shut down: a cancel, or a renewal that finds the job over because the agent
+		// just completed it, counts only after a failed completion.
+		ticks, over := poll.C, gone
+		if completion != nil || completed {
+			ticks, over = nil, nil
+		}
 		select {
 		case code := <-w.exited:
-			r := newReport(code, "")
-			if r.exitCode() == 1 {
-				r = newReport(code, cmp.Or(killed, "the Worker exited with code "+strconv.Itoa(code)))
-			}
-			return r
-		case <-poll.C:
+			return end(code)
+		case <-ticks:
 			checkCancel()
 		case <-a.signals:
-			checkCancel() // a cancel written before the signal decides what the job ends as
+			select {
+			case code := <-w.exited: // before the signal or together with it
+				return end(code)
+			default:
+			}
+			if completion == nil && !completed {
+				checkCancel() // a cancel written before the signal decides what the job ends as
+			}
+			if completion == nil && !sent {
+				// The annotation has to come with the first completion, and the Worker's has none.
+				completion = make(chan error, 1)
+				wg.Go(func() { completion <- a.completeShutDown(ctx) })
+			}
+		case err := <-completion:
+			completion = nil
+			if completed = err == nil; completed {
+				a.log.Info("completed the job as failed", "reason", shutdownText)
+				stopRenewing()
+			} else {
+				a.log.Warn("could not complete the job, leaving it to the Worker", "error", cause(err))
+			}
 			send(runnerShutdown)
-		case <-gone:
+		case <-over:
 			gone = nil
 			send(cancelRequest)
 			killAfter(goneTimeout, "the job was over on GitHub and the Worker did not end")
@@ -247,6 +294,24 @@ func (a *agent) run(ctx context.Context) Report {
 			kill("the Worker did not take its job within 30 seconds")
 		case <-limit:
 			kill(limitReason)
+		}
+	}
+}
+
+// completeShutDown completes the job as failed, because the pod is being shut down.
+func (a *agent) completeShutDown(ctx context.Context) error {
+	for try := 1; ; try++ {
+		attempt, stop := context.WithTimeout(ctx, completeTimeout)
+		err := a.complete(attempt)
+		stop()
+		if err == nil || errors.Is(err, runservice.ErrNotFound) || try == completeTries {
+			return err
+		}
+		a.log.Warn("could not complete the job", "try", try, "error", cause(err))
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(completePause):
 		}
 	}
 }

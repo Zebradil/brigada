@@ -44,15 +44,15 @@ Numbered rules; tests name the rule they cover. "Must" is meant literally. Terms
 - **A2** It writes `.runner` into `RUNNER_ROOT` (default `/home/runner`, the root of the official image; the unpatched Worker ignores the variable and uses the parent of its `bin`), starts the Worker with `spawnclient <in> <out>` and sends the job message as frame 1 (UTF-16LE) within 30 seconds.
 - **A3** The Worker gets the container's environment plus `GITHUB_ACTIONS=true` and `CI=true` unless set, without variables that start with `BRIGADA_`.
 - **A4** Cancel: when the control file holds a cancel timeout, the agent sends frame 2 once. After max(timeout, 60 s) - 15 s it kills the Worker's process group.
-- **A5** SIGTERM or SIGINT without a cancel: the agent sends frame 3; the Worker then fails the job with GitHub's "shutdown signal" annotation. SIGTERM after a cancel changes nothing.
+- **A5** SIGTERM or SIGINT without a cancel, while the Worker runs: the agent completes the job as `failed` with one annotation that says that the pod was shut down, because the Worker's own completion carries none. It tries twice, 5 seconds in total at most. Then, whatever came of it, it sends frame 3, so that the Worker ends its steps and uploads its log. If the agent completed the job, it stops renewing, ignores a later cancel and exits with 102 whatever the Worker's exit code. If not, the Worker completes the job. A Worker that completed the job by itself before that wins. SIGTERM after a cancel changes nothing.
 - **A6** Renewal says "job not found": the agent sends frame 2 and kills the Worker after 30 seconds.
-- **A7** Exit code: the Worker's own if it is 100 to 105, else 1; 1 also when the Worker never ran.
-- **A8** The termination message is JSON: `v` (1), `worker_exit`, `worker_version` (from the Worker's trace log) and `reason` (one line, only when the exit code is 1). It holds no tokens and no environment values.
+- **A7** Exit code: 102 after a completion under A5, else the Worker's own if it is 100 to 105, else 1; 1 also when the Worker never ran.
+- **A8** The termination message is JSON: `v` (1), `worker_exit`, `worker_version` (from the Worker's trace log) and `reason` (one line, only when the exit code is 1 or after a completion under A5). It holds no tokens and no environment values.
 - **A9** Worker output goes to the container's log.
 
 ## 5. The end of a job
 
-- **E1** Exit code 100 to 105 of `runner`: the Worker completed the job. brigada reports nothing to GitHub.
+- **E1** Exit code 100 to 105 of `runner`: the Worker completed the job, or the agent did under A5. brigada reports nothing to GitHub.
 - **E2** Any other end without a cancel: brigada completes the job as `failed` with one annotation, level failure. The text names the cause: out of memory with the limit, pod deleted, pod evicted, pod could not start, agent failure.
 - **E3** Any other end after a cancel: brigada completes the job as `canceled`.
 - **E4** `completejob` answers "job not found": the job was already completed. That is success. Other failures are retried for 5 minutes with T11's backoff.
