@@ -13,6 +13,7 @@ A throwaway client answered the open questions against real GitHub (scale set, j
 | Second session for a live runner? | 409 |
 | Second completion, or a renewal after completion? | 404 `workflow instance not found`; the result does not change |
 | Second `acquirejob` by the same runner? | 200 with the same job |
+| Removing a runner that is already gone? | Success, not 404 |
 | How long does an idle taker live? | See [ADR 6](0006-idle-takers.md) |
 
 Observed timings: job created to acquired 2 s with a waiting taker; cancel to message 1 s; registration, login and session 1.2 s.
