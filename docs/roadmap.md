@@ -7,14 +7,14 @@
 | M2 | `internal/github` | 1 (D1, D2, D6, D7), 2, E4 | M1 | done |
 | M3 | `internal/agent`, `cmd/brigada-agent` | 4 | M1 | done |
 | M4a | `internal/kube` | J2 to J4, E6, state | M1 | done |
-| M4b | `internal/core` | 1, 3, 5, 6 | M1 | in progress |
+| M4b | `internal/core` | 1, 3, 5, 6 | M1 | done |
 | M5 | `internal/sizing` | 7 | M1 | done |
-| M6 | `cmd/brigada`: configuration, metrics, wiring; image, release | 8 | M2 to M5 | |
-| M7 | Acceptance on a real repository | all | M6 | |
-| M8 | Hand-over to GitOps, soak | | M7 | |
+| M6 | `cmd/brigada`: configuration, metrics, wiring; image, release | 8 | M2 to M5 | done |
+| M7 | Acceptance on a real repository | all | M6 | done ([results](acceptance.md)) |
+| M8 | Hand-over to GitOps, soak | | M7 | in progress |
 
 M2 to M5 run in parallel: each owns its packages and meets the others only in `internal/core/ports.go`.
 
 ## Log
 
-- 2026-12-24: M0 to M3, M4a and M5 done.
+- 2026-12-24: M0 to M7 done.
