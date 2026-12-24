@@ -147,6 +147,7 @@ func (c *Cluster) pod(job *core.Job, size core.Size) *corev1.Pod {
 
 	r := &s.Containers[slices.IndexFunc(s.Containers, func(c corev1.Container) bool { return c.Name == runner })]
 	r.Command, r.Args = []string{binDir + "/brigada-agent", "run"}, nil
+	r.SecurityContext = hardenRunner(r.SecurityContext)
 	// The job runs once, and the agent's report is read from the default place.
 	r.RestartPolicy, r.RestartPolicyRules = nil, nil
 	r.TerminationMessagePath, r.TerminationMessagePolicy = "", ""
@@ -165,6 +166,26 @@ func (c *Cluster) pod(job *core.Job, size core.Size) *corev1.Pod {
 	})
 	delete(r.Resources.Limits, corev1.ResourceCPU)
 	return pod
+}
+
+// hardenRunner adds the restricted-profile baseline the runner container is missing, without overriding what the
+// template set. ReadOnlyRootFilesystem is left off on purpose: the Worker writes its work tree and RUNNER_TEMP. This is
+// defense in depth against privilege escalation and container breakout; it does not stop a step reading another step's
+// secret, which is an ordinary same-user read the OS allows.
+func hardenRunner(sc *corev1.SecurityContext) *corev1.SecurityContext {
+	if sc == nil {
+		sc = &corev1.SecurityContext{}
+	}
+	if sc.AllowPrivilegeEscalation == nil {
+		sc.AllowPrivilegeEscalation = new(false)
+	}
+	if sc.Capabilities == nil {
+		sc.Capabilities = &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}}
+	}
+	if sc.SeccompProfile == nil {
+		sc.SeccompProfile = &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault}
+	}
+	return sc
 }
 
 // merged returns base with over's entries put on top.

@@ -65,7 +65,10 @@ podTemplate:
 ## Pod template
 
 The template needs exactly one container named `runner`. brigada sets its command and its CPU and memory, adds an init
-container with the agent, and forces `restartPolicy: Never`, no service account token and no service links. The names
+container with the agent, and forces `restartPolicy: Never`, no service account token and no service links. It also
+fills the restricted-profile baseline the `runner` container leaves unset — `allowPrivilegeEscalation: false`,
+`capabilities.drop: [ALL]` and `seccompProfile: RuntimeDefault` — without overriding what the template sets, and never
+forces a read-only root filesystem (the Worker writes its work tree). The names
 `brigada-agent` (containers) and `brigada-bin`, `brigada-secret`, `brigada-job` and `brigada-control` (volumes) are
 reserved. A container `job-meter` is optional: its termination message is the job's usage record.
 

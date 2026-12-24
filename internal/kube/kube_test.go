@@ -208,8 +208,14 @@ func TestJ3_RestrictedPodSecurity(t *testing.T) {
 		!slices.Equal(sc.Capabilities.Drop, []corev1.Capability{"ALL"}) || len(sc.Capabilities.Add) != 0 {
 		t.Errorf("security context of %s: %+v", agent.Name, sc)
 	}
-	equal(t, "runner's security context", pod.Spec.Containers[0].SecurityContext,
-		c.template.Spec.Containers[0].SecurityContext)
+	// brigada fills the restricted baseline the runner container is missing (seccomp here) and keeps what the
+	// template set (drop ALL, no escalation). It must not force a read-only root filesystem: the Worker writes its
+	// work tree, so a step still reads a sibling step's secret — that channel is out of this container's reach.
+	run := pod.Spec.Containers[0].SecurityContext
+	if *run.AllowPrivilegeEscalation || !slices.Equal(run.Capabilities.Drop, []corev1.Capability{"ALL"}) ||
+		run.SeccompProfile.Type != corev1.SeccompProfileTypeRuntimeDefault || run.ReadOnlyRootFilesystem != nil {
+		t.Errorf("security context of %s: %+v", pod.Spec.Containers[0].Name, run)
+	}
 	equal(t, "pod's security context", pod.Spec.SecurityContext, c.template.Spec.SecurityContext)
 }
 
