@@ -1,0 +1,86 @@
+name: accept-behaviour
+on:
+  push:
+    branches: [brigada-accept-behaviour, brigada-accept-behaviour-arc]
+permissions:
+  contents: read
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    outputs:
+      runner: ${{ steps.l.outputs.runner }}
+    steps:
+      - id: l
+        run: echo "runner=${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}" >> "$GITHUB_OUTPUT"
+  success:
+    needs: label
+    runs-on: ${{ needs.label.outputs.runner }}
+    timeout-minutes: 10
+    outputs:
+      value: ${{ steps.o.outputs.value }}
+      secret: ${{ steps.o.outputs.secret }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: o
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "::add-mask::maskedvalue123"
+          echo "mask check: maskedvalue123"
+          echo "token check: $TOKEN"
+          echo "value=from-success" >> "$GITHUB_OUTPUT"
+          echo "### Summary works" >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning title=note::a warning annotation"
+          env | cut -d= -f1 | sort | tr '\n' ' '; echo; id; pwd; echo "$RUNNER_TEMP $RUNNER_TOOL_CACHE $RUNNER_NAME"
+  outputs:
+    needs: [label, success]
+    runs-on: ${{ needs.label.outputs.runner }}
+    timeout-minutes: 10
+    steps:
+      - run: test "${{ needs.success.outputs.value }}" = from-success
+  failing:
+    needs: label
+    runs-on: ${{ needs.label.outputs.runner }}
+    timeout-minutes: 10
+    steps:
+      - run: echo before; exit 3
+      - if: always()
+        run: echo always runs
+  matrix:
+    needs: label
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [a, b]
+        n: [1, 2]
+    runs-on: ${{ needs.label.outputs.runner }}
+    timeout-minutes: 10
+    steps:
+      - run: echo "${{ matrix.os }}-${{ matrix.n }}"
+  called:
+    needs: label
+    uses: ./.github/workflows/accept-called.yaml
+    with:
+      runner: ${{ needs.label.outputs.runner }}
+  after-called:
+    needs: [label, called]
+    runs-on: ${{ needs.label.outputs.runner }}
+    timeout-minutes: 10
+    steps:
+      - run: test "${{ needs.called.outputs.deep }}" = from-the-deep
+  timeout:
+    needs: label
+    runs-on: ${{ needs.label.outputs.runner }}
+    timeout-minutes: 1
+    steps:
+      - run: sleep 300
+  artifact:
+    needs: label
+    runs-on: ${{ needs.label.outputs.runner }}
+    timeout-minutes: 10
+    steps:
+      - run: date > d.txt
+      - uses: actions/upload-artifact@v7
+        with: {name: d, path: d.txt}
+      - uses: actions/cache@v5
+        with: {path: d.txt, key: "d-${{ github.run_id }}"}

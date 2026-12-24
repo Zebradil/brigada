@@ -44,5 +44,6 @@ The [ADRs](adr/) hold the reasons. Beyond them:
 
 Branch and worktree from `main`; implementation; gate (format, `go vet`, `golangci-lint run`, `go test -race ./...`);
 independent review; fixes; one squash commit on `main` after green CI on the branch. CI builds the image and runs it the
-way a job pod does. After a change to `internal/github`, `internal/agent` or the image, repeat the acceptance workflows on
-a real repository: fakes did not find either of the two bugs listed in [acceptance.md](acceptance.md).
+way a job pod does. After a change to `internal/github`, `internal/agent` or the image, repeat the
+[acceptance workflows](../test/acceptance/README.md) on a real repository: fakes did not find either of the two bugs
+listed in [acceptance.md](acceptance.md).

@@ -1,0 +1,19 @@
+name: accept-long
+on:
+  push:
+    branches: [brigada-accept-long, brigada-accept-long-arc]
+permissions: {}
+jobs:
+  long:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 15
+    steps:
+      - run: |
+          trap 'echo step got a signal; exit 130' TERM INT
+          for i in $(seq 150); do echo "tick $i"; sleep 1; done
+      - if: always()
+        run: echo cleanup step ran

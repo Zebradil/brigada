@@ -1,0 +1,351 @@
+name: accept-chain
+on:
+  push:
+    branches: [brigada-accept-chain, brigada-accept-chain-arc]
+permissions: {}
+jobs:
+  j01:
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j02:
+    needs: j01
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j03:
+    needs: j02
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j04:
+    needs: j03
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j05:
+    needs: j04
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j06:
+    needs: j05
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j07:
+    needs: j06
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j08:
+    needs: j07
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j09:
+    needs: j08
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j10:
+    needs: j09
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j11:
+    needs: j10
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j12:
+    needs: j11
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j13:
+    needs: j12
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j14:
+    needs: j13
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j15:
+    needs: j14
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j16:
+    needs: j15
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j17:
+    needs: j16
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j18:
+    needs: j17
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j19:
+    needs: j18
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j20:
+    needs: j19
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j21:
+    needs: j20
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j22:
+    needs: j21
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j23:
+    needs: j22
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j24:
+    needs: j23
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j25:
+    needs: j24
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j26:
+    needs: j25
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j27:
+    needs: j26
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j28:
+    needs: j27
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j29:
+    needs: j28
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j30:
+    needs: j29
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j31:
+    needs: j30
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j32:
+    needs: j31
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j33:
+    needs: j32
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j34:
+    needs: j33
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j35:
+    needs: j34
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j36:
+    needs: j35
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j37:
+    needs: j36
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j38:
+    needs: j37
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j39:
+    needs: j38
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j40:
+    needs: j39
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j41:
+    needs: j40
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j42:
+    needs: j41
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j43:
+    needs: j42
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j44:
+    needs: j43
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j45:
+    needs: j44
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j46:
+    needs: j45
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j47:
+    needs: j46
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j48:
+    needs: j47
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j49:
+    needs: j48
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j50:
+    needs: j49
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link
+  j51:
+    needs: j50
+    if: ${{ !endsWith(github.ref_name, '-arc') }}
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 5
+    steps:
+      - run: echo link

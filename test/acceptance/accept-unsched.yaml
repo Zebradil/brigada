@@ -1,0 +1,11 @@
+name: accept-unsched
+on:
+  push:
+    branches: [brigada-accept-unsched]
+permissions: {}
+jobs:
+  unschedulable:
+    runs-on: homelab-brigada
+    timeout-minutes: 10
+    steps:
+      - run: echo never runs

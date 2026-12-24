@@ -1,0 +1,19 @@
+name: accept-nested
+on:
+  workflow_call:
+    inputs:
+      runner: {type: string, required: true}
+    outputs:
+      deep:
+        value: ${{ jobs.deep.outputs.deep }}
+permissions:
+  contents: read
+jobs:
+  deep:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 10
+    outputs:
+      deep: ${{ steps.o.outputs.deep }}
+    steps:
+      - id: o
+        run: echo "deep=from-the-deep" >> "$GITHUB_OUTPUT"

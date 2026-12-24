@@ -1,0 +1,20 @@
+name: accept-called
+on:
+  workflow_call:
+    inputs:
+      runner: {type: string, required: true}
+    outputs:
+      deep:
+        value: ${{ jobs.nested.outputs.deep }}
+permissions:
+  contents: read
+jobs:
+  direct:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 10
+    steps:
+      - run: echo called directly
+  nested:
+    uses: ./.github/workflows/accept-nested.yaml
+    with:
+      runner: ${{ inputs.runner }}

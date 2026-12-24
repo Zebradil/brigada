@@ -1,0 +1,11 @@
+name: accept-oom
+on:
+  push:
+    branches: [brigada-accept-oom, brigada-accept-oom-arc]
+permissions: {}
+jobs:
+  oom:
+    runs-on: ${{ endsWith(github.ref_name, '-arc') && 'homelab' || 'homelab-brigada' }}
+    timeout-minutes: 10
+    steps:
+      - run: echo filling memory; x=$(head -c 12G /dev/zero | tr '\0' x); echo survived ${#x}
