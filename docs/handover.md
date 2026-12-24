@@ -7,10 +7,11 @@
 - All milestones of the [roadmap](roadmap.md) are done; results with links are in [acceptance.md](acceptance.md).
 - The controller runs from `main`'s image and serves the label `homelab-brigada`. An hourly soak workflow
   (`brigada-soak`) in the test repository covers success, outputs, a matrix and a `needs:` chain.
-- Two pull requests in the owner's GitOps repository wait for the owner:
-  [1368](https://github.com/Zebradil/myks-homelab/pull/1368) takes over what already runs and changes nothing in the
-  cluster; [1369](https://github.com/Zebradil/myks-homelab/pull/1369) is a draft that moves all repositories to brigada
-  and removes ARC. Its description has the switch order and the rollback.
+- The deployment is in the owner's GitOps repository since
+  [1368](https://github.com/Zebradil/myks-homelab/pull/1368). The draft
+  [1369](https://github.com/Zebradil/myks-homelab/pull/1369) moves all repositories to brigada and removes ARC; it waits
+  for the end of the soak, about 2027-01-07. Its description has the switch order and the rollback.
+- Releases: push a tag `v*`; the workflow tests, publishes the image and creates the GitHub release.
 
 ## Decided alone
 
@@ -25,10 +26,8 @@ The [ADRs](adr/) hold the reasons. Beyond them:
 
 ## Questions for the owner
 
-1. After the two-week soak: merge or drop the two pull requests?
-2. Is it acceptable that a hostile step can read the job message from process memory, as on the stock runner? The file is
-   gone before the first step runs.
-3. Shall brigada get a first release? Without one the deployment pins a digest of `main`, which Renovate cannot update.
+1. After the two-week soak: go ahead with 1369 or drop it?
+2. Shall the agent close the Worker's .NET diagnostic socket ([ADR 5](adr/0005-two-secrets-per-job.md))?
 
 ## Known gaps
 
