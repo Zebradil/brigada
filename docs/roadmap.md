@@ -11,10 +11,10 @@
 | M5 | `internal/sizing` | 7 | M1 | done |
 | M6 | `cmd/brigada`: configuration, metrics, wiring; image, release | 8 | M2 to M5 | done |
 | M7 | Acceptance on a real repository | all | M6 | done ([results](acceptance.md)) |
-| M8 | Hand-over to GitOps, soak | | M7 | in progress |
+| M8 | Hand-over to GitOps, soak | | M7 | done, pull requests wait for the owner |
 
 M2 to M5 run in parallel: each owns its packages and meets the others only in `internal/core/ports.go`.
 
 ## Log
 
-- 2026-12-24: M0 to M7 done.
+- 2026-12-24: v1 done (M0 to M8). The soak runs.
