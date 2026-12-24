@@ -192,7 +192,7 @@ func startPod(t *testing.T, scenario string, renew http.HandlerFunc, env ...stri
 	p.cmd = exec.Command(self, "run")
 	p.cmd.Env = append(slices.DeleteFunc(os.Environ(), func(kv string) bool {
 		name, _, _ := strings.Cut(kv, "=")
-		return name == "CI" || name == "GITHUB_ACTIONS"
+		return name == "CI" || name == "GITHUB_ACTIONS" || name == "DOTNET_EnableDiagnostics"
 	}), "TEST_WORKER="+scenario, "TEST_JOB_DIR="+jobDir, "SOME_SECRET="+envVal, "BRIGADA_JOB_DIR="+jobDir,
 		"BRIGADA_WORKER="+self, "RUNNER_ROOT="+filepath.Join(p.dir, "root"),
 		"BRIGADA_CANCEL_FILE="+filepath.Join(p.dir, "cancel"), "BRIGADA_TERMINATION_LOG="+filepath.Join(p.dir, "end"))
@@ -264,7 +264,7 @@ func TestJob(t *testing.T) { // A2, A3, A7, A8, A9
 	if s.Runner != `{"workFolder":"_work"}` {
 		t.Errorf(".runner holds %q", s.Runner)
 	}
-	for _, kv := range []string{"GITHUB_ACTIONS=true", "CI=maybe", "SOME_SECRET=" + envVal,
+	for _, kv := range []string{"GITHUB_ACTIONS=true", "CI=maybe", "DOTNET_EnableDiagnostics=0", "SOME_SECRET=" + envVal,
 		"RUNNER_ROOT=" + filepath.Join(p.dir, "root")} {
 		if !slices.Contains(s.Env, kv) {
 			t.Errorf("the Worker's environment lacks %s", kv)

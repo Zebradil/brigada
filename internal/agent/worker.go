@@ -82,7 +82,8 @@ func wait(cmd *exec.Cmd, reap bool) syscall.WaitStatus {
 
 // workerEnv is what the Listener would give the Worker. Of duplicates, the last one counts.
 func workerEnv(environ []string, root string) []string {
-	env := []string{"GITHUB_ACTIONS=true", "CI=true"}
+	// Job steps can write to the Worker's .NET diagnostic socket and could ask it for a memory dump (ADR 5).
+	env := []string{"GITHUB_ACTIONS=true", "CI=true", "DOTNET_EnableDiagnostics=0"}
 	for _, kv := range environ {
 		if !strings.HasPrefix(kv, "BRIGADA_") {
 			env = append(env, kv)

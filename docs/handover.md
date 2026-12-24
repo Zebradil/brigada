@@ -27,7 +27,6 @@ The [ADRs](adr/) hold the reasons. Beyond them:
 ## Questions for the owner
 
 1. After the two-week soak: go ahead with 1369 or drop it?
-2. Shall the agent close the Worker's .NET diagnostic socket ([ADR 5](adr/0005-two-secrets-per-job.md))?
 
 ## Known gaps
 

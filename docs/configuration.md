@@ -77,6 +77,9 @@ The image of the container `runner` needs:
 - The runner's root at `/home/runner`, or its path in `RUNNER_ROOT`. The job's user must be able to write to it. The
   unpatched Worker always uses the parent of its `bin` directory, so `RUNNER_ROOT` has to name that one.
 
+The agent sets `DOTNET_EnableDiagnostics=0`, which keeps job steps away from the Worker's memory
+([ADR 5](adr/0005-two-secrets-per-job.md)). A step that needs .NET debuggers or profilers sets it to 1 in its own `env`.
+
 Jobs run code from the repositories. brigada does not restrict where they can connect to: an egress policy for the job
 pods is your duty. They need to reach GitHub.
 
