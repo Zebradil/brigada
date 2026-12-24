@@ -4,10 +4,22 @@
 
 2026-12-24, one unattended session builds v1.
 
-- M0 and M1 are done. M2, M3, M4a, M4b and M5 run in parallel, one worktree each under `.worktrees/`, branches
-  `wt/261224-041539-<milestone>`, one implementing agent each. Their commits stay local until the gate.
-- Idle probe of M0 runs on scale sets `homelab-brigada-idle-a` and `-b` in the test repository.
-- Next: gate and review each milestone, squash into `main`, then M6.
+- M0 and M1 are done. The other milestones have one worktree each under `.worktrees/`, branches
+  `wt/261224-041539-<milestone>`:
+  - M4a (`internal/kube`) and M5 (`internal/sizing`): reviewed and fixed, landing on `main` one after the other.
+  - M3 (`internal/agent`): implemented, in review. To fix: `RUNNER_ROOT` defaults to `/home/runner`.
+  - M2 (`internal/github`): implemented, in review. To fix: T7 retries for 10 minutes.
+  - M4b (`internal/core`): being implemented.
+- Idle probe of M0 runs on scale sets `homelab-brigada-idle-a` and `-b` in the test repository; the first gets its job
+  after 06:25 CET, the second as late as possible.
+- Next: land each milestone after gate, review and fixes, then M6.
+
+For M6:
+
+- `kube.Cluster.Run` must run before anything watches a pod. client-go logs through klog: send that to slog (C4).
+- The sizer's `Run` ends only after the core's last `Record`.
+- `github.Config` needs both hooks, `Failed` and `TooOld`; nil panics.
+- The image must also contain `/brigada-agent`.
 
 ## How a milestone runs
 

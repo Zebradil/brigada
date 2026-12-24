@@ -21,7 +21,7 @@ Numbered rules; tests name the rule they cover. "Must" is meant literally. Terms
 - **T4** The runner token is renewed 5 minutes before it expires, and at once after `ForceTokenRefresh` or a 401.
 - **T5** Polling reports `Online` while idle and `Busy` once a job is acquired.
 - **T6** GitHub repeats a job message until the job is acquired. Repeats of the job being acquired are ignored. `should_acknowledge` is answered best-effort with a 5-second limit; a job-not-found answer drops the message.
-- **T7** `acquirejob` answers 404, 409 and 422 mean "skip this job": the taker forgets the reference and polls on, after a delay that grows from 1 second to 1 minute. Other failures are retried up to 5 times, then treated the same way.
+- **T7** `acquirejob` answers 404, 409 and 422 mean "skip this job": the taker forgets the reference and polls on, after a delay that grows from 1 second to 1 minute. Other failures are retried with T11's backoff for 10 minutes, the life of a lock, then treated the same way: the job may have been acquired although the answer was lost.
 - **T8** `RunnerSessionInvalid`: open a new session. A 409 on that is retried every 10 seconds for 4 minutes, then the taker is discarded.
 - **T9** `RunnerNotFound` or `invalid_client`: the registration is gone, the taker is discarded and D4 replaces it.
 - **T10** `RunnerVersionTooOld`: logged as an error, counted in a metric, and the taker backs off for 1 minute.
