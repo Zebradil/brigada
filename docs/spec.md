@@ -41,7 +41,7 @@ Numbered rules; tests name the rule they cover. "Must" is meant literally. Terms
 ## 4. The agent
 
 - **A1** The agent renews the lock once before it starts the Worker, with up to 5 tries 10 seconds apart; then every 60 seconds, a failure being retried every 10 seconds.
-- **A2** It writes `.runner` into `RUNNER_ROOT`, starts the Worker with `spawnclient <in> <out>` and sends the job message as frame 1 (UTF-16LE) within 30 seconds.
+- **A2** It writes `.runner` into `RUNNER_ROOT` (default `/home/runner`, the root of the official image; the unpatched Worker ignores the variable and uses the parent of its `bin`), starts the Worker with `spawnclient <in> <out>` and sends the job message as frame 1 (UTF-16LE) within 30 seconds.
 - **A3** The Worker gets the container's environment plus `GITHUB_ACTIONS=true` and `CI=true` unless set, without variables that start with `BRIGADA_`.
 - **A4** Cancel: when the control file holds a cancel timeout, the agent sends frame 2 once. After max(timeout, 60 s) - 15 s it kills the Worker's process group.
 - **A5** SIGTERM or SIGINT without a cancel: the agent sends frame 3; the Worker then fails the job with GitHub's "shutdown signal" annotation. SIGTERM after a cancel changes nothing.
@@ -72,7 +72,7 @@ Numbered rules; tests name the rule they cover. "Must" is meant literally. Terms
 ## 7. Sizing
 
 - **S1** The job key is repository, workflow file and job display name, lower case: `github.repository`, `job.workflow_ref` up to `@`, `jobDisplayName` of the message.
-- **S2** The size comes from the runs of the last 30 days by the rule in `internal/sizing`; without history from the configured default, per repository if set.
+- **S2** The size comes from the runs of the last 30 days by the rule in `internal/sizing`; without history from the configured default, per repository if set. The memory request always equals the limit: a burst waits for room instead of overcommitting a node.
 - **S3** A failed or slow history query (over 2 seconds) gives the default size and never delays or fails a job.
 - **S4** After each job brigada writes the `ci_job_*` samples through the import endpoint. Failed writes are retried every 30 seconds, at most 20 times, at most 1000 waiting.
 - **S5** Usage comes from the `job-meter` container's termination message if the template has one. brigada waits up to 15 seconds for it after `runner` ended.
