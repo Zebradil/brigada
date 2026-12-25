@@ -43,6 +43,8 @@ type file struct {
 		} `json:"default"`
 		MemoryByRepository map[string]json.RawMessage `json:"memoryByRepository"`
 		MemoryCap          json.RawMessage            `json:"memoryCap"`
+		MemoryFactor       float64                    `json:"memoryFactor"`
+		OOMFactor          float64                    `json:"oomFactor"`
 	} `json:"sizing"`
 	PodTemplate json.RawMessage `json:"podTemplate"`
 }
@@ -64,6 +66,7 @@ var (
 func parseConfig(data []byte) (settings, error) {
 	f := file{Warm: 1, PodStartTimeout: "30m", CredentialsDir: "/etc/brigada/app", Listen: ":8080"}
 	f.Sizing.MemoryCap = json.RawMessage(`"9Gi"`)
+	f.Sizing.MemoryFactor, f.Sizing.OOMFactor = sizing.DefaultMemoryFactor, sizing.DefaultOOMFactor
 	data, err := yaml.YAMLToJSONStrict(data)
 	if err != nil {
 		return settings{}, err
@@ -111,6 +114,8 @@ func parseConfig(data []byte) (settings, error) {
 	cpu := quantity("sizing.default.cpu", f.Sizing.Default.CPU)
 	memory := quantity("sizing.default.memory", f.Sizing.Default.Memory)
 	memoryCap := quantity("sizing.memoryCap", f.Sizing.MemoryCap)
+	check(f.Sizing.MemoryFactor >= 1, "sizing.memoryFactor", "must be at least 1")
+	check(f.Sizing.OOMFactor > 1, "sizing.oomFactor", "must be above 1")
 	limits := map[string]int64{}
 	seen := map[string]bool{}
 	for name, raw := range f.Sizing.MemoryByRepository {
@@ -136,7 +141,8 @@ func parseConfig(data []byte) (settings, error) {
 			PodStartTimeout: timeout, RunnerVersion: f.RunnerVersion},
 		sizing: sizing.Config{HistoryURL: f.Sizing.HistoryURL, ImportURL: f.Sizing.ImportURL,
 			DefaultCPU: cpu.AsApproximateFloat64(), DefaultMemory: memory.Value(),
-			MemoryLimitByRepository: limits, MemoryCap: memoryCap.Value()},
+			MemoryLimitByRepository: limits, MemoryCap: memoryCap.Value(),
+			MemoryFactor: f.Sizing.MemoryFactor, OOMFactor: f.Sizing.OOMFactor},
 		template: template, credentialsDir: f.CredentialsDir, listen: f.Listen,
 	}, errors.Join(errs...)
 }
