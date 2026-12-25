@@ -1,17 +1,18 @@
 package agent
 
 import (
+	"context"
 	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
 )
 
-// cgroup writes the files of a cgroup, by name.
 func cgroup(t *testing.T, dir string, files map[string]string) {
 	t.Helper()
 	for name, text := range files {
@@ -77,6 +78,50 @@ func TestS5_Usage(t *testing.T) {
 			})
 		})
 	}
+}
+
+// The page cache must not count as working set, also when only its size cannot be read.
+func TestS5_FailedSample(t *testing.T) {
+	dir := t.TempDir()
+	cgroup(t, dir, idleCgroup())
+	synctest.Test(t, func(t *testing.T) {
+		stop := (&agent{log: slog.New(slog.DiscardHandler), cgroup: dir}).measure()
+		cgroup(t, dir, map[string]string{"memory.current": "9000\n", "memory.stat": "anon 500\n"})
+		time.Sleep(sampleEvery)
+		synctest.Wait()
+		cgroup(t, dir, idleCgroup())
+		if u := stop(); u.WorkingSetMax != 600 {
+			t.Errorf("working set %d, want 600", u.WorkingSetMax)
+		}
+	})
+}
+
+// The usage covers the Worker's start, but not the completion that the agent waits for after the Worker's end.
+func TestS5_UsageWindow(t *testing.T) {
+	dir := t.TempDir()
+	cgroup(t, dir, idleCgroup())
+	simulate(t, nil, func(s *sim) {
+		s.complete = func(context.Context) error { time.Sleep(completeTimeout); return nil }
+		s.frame(newJobRequest, "the job")
+		time.Sleep(time.Minute)
+		s.signals <- syscall.SIGTERM
+		synctest.Wait()
+		s.exited <- 1
+		synctest.Wait()
+		cgroup(t, dir, map[string]string{"cpu.stat": "usage_usec 9000000\n"})
+		r := <-s.report
+		if r.Reason != shutdownText || r.Usage.CPU != 2 || r.Usage.Duration != 60 ||
+			!r.Usage.EndedAt.Equal(s.begin.Add(time.Minute)) {
+			t.Errorf("report %+v, want 2 s of CPU time in the first minute", r)
+		}
+	}, func(a *agent) {
+		a.cgroup = dir
+		start := a.start
+		a.start = func() (*process, error) {
+			cgroup(t, dir, map[string]string{"cpu.stat": "usage_usec 3000000\n"})
+			return start()
+		}
+	})
 }
 
 // CI runs this in GitHub's runner image, where the cgroup is a real container's.

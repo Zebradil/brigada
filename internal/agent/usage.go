@@ -33,14 +33,19 @@ func (a *agent) measure() (stop func() Usage) {
 	var u Usage
 	sample := func() error {
 		ws, err := workingSet(a.cgroup)
-		u.WorkingSetMax = max(u.WorkingSetMax, ws)
+		if err == nil {
+			u.WorkingSetMax = max(u.WorkingSetMax, ws)
+		}
 		return err
 	}
-	start := time.Now()
-	before, err := readCounters(a.cgroup)
-	if err == nil {
-		err = sample()
+	read := func() (counters, error) {
+		if err := sample(); err != nil {
+			return counters{}, err
+		}
+		return readCounters(a.cgroup)
 	}
+	start := time.Now()
+	before, err := read()
 	if err != nil {
 		u := unmeasured(err)
 		return func() Usage { return u }
@@ -62,10 +67,7 @@ func (a *agent) measure() (stop func() Usage) {
 	return func() Usage {
 		close(quit)
 		<-done
-		after, err := readCounters(a.cgroup)
-		if err == nil {
-			err = sample()
-		}
+		after, err := read()
 		if err != nil {
 			return unmeasured(err)
 		}

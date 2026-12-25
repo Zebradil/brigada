@@ -184,8 +184,10 @@ func (a *agent) run(ctx context.Context) (report Report, exit int) {
 	if reason := a.takeLock(ctx, poll.C); reason != "" {
 		return newReport(neverRan, reason), agentFailed
 	}
+	measured := a.measure()
 	w, err := a.start()
 	if err != nil {
+		measured()
 		return newReport(neverRan, "could not start the Worker: "+cause(err)), agentFailed
 	}
 	a.log.Info("Worker started")
@@ -202,8 +204,8 @@ func (a *agent) run(ctx context.Context) (report Report, exit int) {
 	renewing, stopRenewing := context.WithCancel(ctx)
 	defer stopRenewing()
 	wg.Go(func() { a.keepLock(renewing, gone) })
-	usage := a.measure()
-	defer func() { report.Usage = usage() }()
+	var usage Usage
+	defer func() { report.Usage = usage }()
 
 	// The Worker reads a single frame after its job, so only the first one counts.
 	sent := false
@@ -243,6 +245,7 @@ func (a *agent) run(ctx context.Context) (report Report, exit int) {
 	var completion chan error // open while the agent completes the job
 	completed := false
 	end := func(code int) (Report, int) {
+		usage = measured() // first, since the completion can take seconds
 		if completion != nil && !completedJob(code) {
 			completed = <-completion == nil
 		}
