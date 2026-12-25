@@ -564,7 +564,7 @@ func TestStartFails(t *testing.T) {
 		renew: func(context.Context) error { return nil },
 		start: func() (*process, error) { return nil, &os.PathError{Path: "/secret", Err: syscall.ENOENT} }}
 	r, exit := a.run(t.Context())
-	if want := (Report{1, neverRan, "", "could not start the Worker: no such file or directory"}); r != want || exit != 1 {
+	if want := newReport(neverRan, "could not start the Worker: no such file or directory"); r != want || exit != 1 {
 		t.Errorf("report %+v, exit code %d; want %+v, 1", r, exit, want)
 	}
 }

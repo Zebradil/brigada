@@ -231,43 +231,20 @@ func loggable(err error) error {
 	return errors.New("no valid answer")
 }
 
-// meterRecord is the usage sidecar's termination message, version 1.
-type meterRecord struct {
-	V        int     `json:"v"`
-	Samples  int     `json:"samples"`
-	JobStart string  `json:"job_start"`
-	JobEnd   string  `json:"job_end"`
-	WSMax    float64 `json:"ws_max"`
-	Peak     float64 `json:"peak"`
-	CPUS     float64 `json:"cpu_s"`
-	MemFullS float64 `json:"psi_mem_full_s"`
-	CPUSomeS float64 `json:"psi_cpu_some_s"`
-}
-
-func (r meterRecord) duration() float64 {
-	a, err1 := time.Parse(time.RFC3339, r.JobStart)
-	b, err2 := time.Parse(time.RFC3339, r.JobEnd)
-	if err1 != nil || err2 != nil {
-		return 0
-	}
-	return b.Sub(a).Seconds()
-}
-
 // Record implements core.Sizer.
 func (s *Sizer) Record(ck core.Key, u core.Usage) {
 	k := jobKey(ck)
-	var m meterRecord
-	// A message without samples means that the sidecar never found the job's cgroup.
-	complete := json.Unmarshal([]byte(u.Meter), &m) == nil && m.V == 1 && m.Samples > 0
+	m := u.Measured
+	complete := !m.EndedAt.IsZero()
 	limit := u.MemoryLimit
 	if limit == 0 {
 		limit = u.Size.MemoryLimit // the pod left no status, but this is what it was created with
 	}
-	// shortcut: whole seconds, so two runs of one key without the meter's job end that end in the same second merge into
-	// one run of the history; upgrade if such runs show up.
+	// shortcut: whole seconds, so two unmeasured runs of one key that end in the same second merge into one run of the
+	// history; upgrade if such runs show up.
 	at := u.EndedAt
-	if end, err := time.Parse(time.RFC3339, m.JobEnd); complete && err == nil {
-		at = end
+	if complete {
+		at = m.EndedAt
 	}
 	if at.IsZero() {
 		at = time.Now()
@@ -278,20 +255,20 @@ func (s *Sizer) Record(ck core.Key, u core.Usage) {
 		"ci_job_record_complete":    b2f(complete),
 	}
 	if complete {
-		samples["ci_job_memory_working_set_max_bytes"] = m.WSMax
-		samples["ci_job_memory_peak_bytes"] = m.Peak
-		samples["ci_job_cpu_seconds"] = m.CPUS
-		samples["ci_job_duration_seconds"] = m.duration()
-		samples["ci_job_memory_pressure_full_seconds"] = m.MemFullS
-		samples["ci_job_cpu_pressure_some_seconds"] = m.CPUSomeS
+		samples["ci_job_memory_working_set_max_bytes"] = float64(m.WorkingSetMax)
+		samples["ci_job_memory_peak_bytes"] = float64(m.MemoryPeak)
+		samples["ci_job_cpu_seconds"] = m.CPU
+		samples["ci_job_duration_seconds"] = m.Duration
+		samples["ci_job_memory_pressure_full_seconds"] = m.MemoryPressureFull
+		samples["ci_job_cpu_pressure_some_seconds"] = m.CPUPressureSome
 	}
 	if u.Size.MemoryLimit > 0 {
 		samples["ci_job_recommended_memory_limit_bytes"] = float64(u.Size.MemoryLimit)
 		samples["ci_job_recommended_cpu_request"] = u.Size.CPU
-		// An OOM kill is known from the pod's status alone, with or without the meter's record.
+		// An OOM kill is known from the pod's status alone, measured or not.
 		if complete || u.OOMKilled {
 			samples["ci_job_recommendation_exceeded"] =
-				b2f(exceeded(m.WSMax, float64(u.Size.MemoryLimit), float64(limit), u.OOMKilled))
+				b2f(exceeded(float64(m.WorkingSetMax), float64(u.Size.MemoryLimit), float64(limit), u.OOMKilled))
 		}
 	}
 	s.logger(k).Info("job usage", "at", at.UTC(), "reason", u.Size.Reason, "samples", samples)

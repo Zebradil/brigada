@@ -16,8 +16,7 @@ import (
 )
 
 const (
-	runner = "runner"    // the template's main container
-	meter  = "job-meter" // the template's optional usage sidecar
+	runner = "runner" // the template's main container
 
 	// brigada's init container and volumes. The job's files go from the Secret into memory, where the agent can delete
 	// them before a step runs.

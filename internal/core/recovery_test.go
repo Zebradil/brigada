@@ -28,7 +28,7 @@ func TestR3_KilledAtEveryCall(t *testing.T) {
 		job  fakeJob
 		want outcome
 	}{
-		"succeeds": {fakeJob{startAfter: 5 * time.Second, runFor: 3 * time.Minute, meterAfter: 5 * time.Second},
+		"succeeds": {fakeJob{startAfter: 5 * time.Second, runFor: 3 * time.Minute},
 			outcome{1, "succeeded", "-"}},
 		"dies": {fakeJob{runFor: time.Minute, exit: 137, oom: true, reason: "out of memory"},
 			outcome{1, "failed", "out of memory"}},

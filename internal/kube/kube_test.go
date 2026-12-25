@@ -36,7 +36,7 @@ spec:
   restartPolicy: Always
   initContainers:
   - {name: prepare, image: tools}
-  - {name: job-meter, image: tools, restartPolicy: Always}
+  - {name: proxy, image: tools, restartPolicy: Always}
   containers:
   - name: runner
     image: runner-image
@@ -132,7 +132,7 @@ func TestJ3_Pod(t *testing.T) {
 	for _, i := range s.InitContainers {
 		inits = append(inits, i.Name)
 	}
-	equal(t, "init containers", inits, []string{"brigada-agent", "prepare", "job-meter"})
+	equal(t, "init containers", inits, []string{"brigada-agent", "prepare", "proxy"})
 	equal(t, "install", s.InitContainers[0].Command, []string{"/brigada-agent", "install", "/brigada/bin",
 		"/brigada/secret", "/brigada/job/files"})
 	equal(t, "init mounts", s.InitContainers[0].VolumeMounts, []corev1.VolumeMount{
@@ -424,7 +424,7 @@ func TestE2J6_PhaseAndReason(t *testing.T) {
 			false, core.Running, -1, ""},
 		{"running, sidecar crashed", change{runnerIs(running), initial("proxy", terminated(1, "Error", ""))},
 			false, core.Running, -1, ""},
-		{"sidecar out of memory", change{runnerIs(running), initial("job-meter", terminated(137, "OOMKilled", ""))},
+		{"sidecar out of memory", change{runnerIs(running), initial("proxy", terminated(137, "OOMKilled", ""))},
 			false, core.Running, -1, ""},
 		{"completed", change{runnerIs(terminated(100, "Error", `{"v":1,"worker_exit":100}`))},
 			false, core.Ended, 100, "the container runner ended with exit code 100"},
@@ -492,7 +492,7 @@ func TestE2J6_PhaseAndReason(t *testing.T) {
 		equal(t, tc.name+": out of memory", st.OOMKilled, tc.name == "out of memory")
 	}
 	equal(t, "never seen", status(nil, true, t0),
-		core.Status{Phase: core.Missing, Reason: "the job's pod does not exist", ExitCode: -1, MeterDone: true})
+		core.Status{Phase: core.Missing, Reason: "the job's pod does not exist", ExitCode: -1})
 }
 
 func TestReasonIsShort(t *testing.T) {
@@ -506,8 +506,9 @@ func TestReasonIsShort(t *testing.T) {
 
 func TestReportTimesAndSize(t *testing.T) {
 	st := status(podWith(t, runnerIs(terminated(102, "Error",
-		`{"v":1,"worker_exit":102,"worker_version":"2.0"}`))), false, t0)
-	equal(t, "report", st.Report, core.Report{V: 1, WorkerExit: 102, WorkerVersion: "2.0"})
+		`{"v":1,"worker_exit":102,"worker_version":"2.0","usage":{"cpu_s":1.5}}`))), false, t0)
+	equal(t, "report", st.Report,
+		core.Report{V: 1, WorkerExit: 102, WorkerVersion: "2.0", Usage: core.Measurement{CPU: 1.5}})
 	equal(t, "started", st.StartedAt, t0)
 	equal(t, "ended", st.EndedAt, t0.Add(time.Minute))
 	equal(t, "size from the spec", st.Size, core.Size{CPU: 1.5, MemoryRequest: 4 << 30, MemoryLimit: 6 << 30})
@@ -535,33 +536,6 @@ func TestNeverRanHasNoStart(t *testing.T) {
 		st := status(podWith(t, created, runnerIs(s)), false, t0)
 		equal(t, s.Terminated.Reason, st.StartedAt, time.Time{})
 		equal(t, s.Terminated.Reason+": ended", st.EndedAt, t0.Add(time.Minute))
-	}
-}
-
-func TestS5_Meter(t *testing.T) {
-	running := corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}
-	ended, message := runnerIs(terminated(100, "Error", "")), initial(meter, terminated(0, "Completed", "usage"))
-	for _, tc := range []struct {
-		name string
-		pod  *corev1.Pod
-		gone bool
-		want string
-		done bool
-	}{
-		{"both run", podWith(t, runnerIs(running), initial(meter, running)), false, "", false},
-		{"meter restarts", podWith(t, runnerIs(running), message), false, "usage", false},
-		{"runner ended", podWith(t, ended, initial(meter, running)), false, "", false},
-		{"both ended", podWith(t, ended, message), false, "usage", true},
-		{"pod failed", podWith(t, phase(corev1.PodFailed, "", "")), false, "", true},
-		{"node lost", podWith(t, deletedAt(-time.Hour)), false, "", true},
-		{"gone", podWith(t, ended, initial(meter, running)), true, "", true},
-		{"no meter", podWith(t, runnerIs(running),
-			func(p *corev1.Pod) { p.Spec.InitContainers = p.Spec.InitContainers[:2] }),
-			false, "", true},
-	} {
-		st := status(tc.pod, tc.gone, t0)
-		equal(t, tc.name+": message", st.Meter, tc.want)
-		equal(t, tc.name+": done", st.MeterDone, tc.done)
 	}
 }
 
