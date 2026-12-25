@@ -191,6 +191,25 @@ func TestS2_MemoryCap(t *testing.T) {
 	}
 }
 
+func TestS2_Factors(t *testing.T) {
+	killed := run{job: "ci / check", at: t0.Add(3 * time.Hour), limit: 2 * gib, oom: true}
+	for name, tc := range map[string]struct {
+		runs []run
+		want core.Size
+	}{
+		"history": {runs("ci / check", 1, 1, 1),
+			core.Size{CPU: 1, MemoryRequest: 1.5 * gib, MemoryLimit: 1.5 * gib, Reason: byHistory}},
+		"OOM kill": {append(runs("ci / check", 1, 1, 1), killed),
+			core.Size{CPU: 1, MemoryRequest: 6 * gib, MemoryLimit: 6 * gib, Reason: byOOM}},
+	} {
+		c := Config{HistoryURL: "http://history", MemoryFactor: 1.5, OOMFactor: 3}
+		s, _ := newSizer(t, c, func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, matrix(t, tc.runs)) })
+		if got := s.Size(t.Context(), ciCheck); got != tc.want {
+			t.Errorf("%s: size %+v, want %+v", name, got, tc.want)
+		}
+	}
+}
+
 // S2: the repository's limit replaces the default's, and request = limit.
 func TestS2_Default(t *testing.T) {
 	s, _ := newSizer(t, Config{
@@ -678,6 +697,9 @@ func TestNewRejectsBadConfig(t *testing.T) {
 		"no memory":       {DefaultCPU: 1},
 		"negative memory": {DefaultCPU: 1, DefaultMemory: -1},
 		"negative cap":    {DefaultCPU: 1, DefaultMemory: 1, MemoryCap: -1},
+		"factor below 1":  {DefaultCPU: 1, DefaultMemory: 1, MemoryFactor: 0.9},
+		"factor is NaN":   {DefaultCPU: 1, DefaultMemory: 1, MemoryFactor: math.NaN()},
+		"OOM factor of 1": {DefaultCPU: 1, DefaultMemory: 1, OOMFactor: 1},
 		"no owner":        limits(map[string]int64{"app": 1}),
 		"empty owner":     limits(map[string]int64{"/app": 1}),
 		"empty name":      limits(map[string]int64{"octo/": 1}),

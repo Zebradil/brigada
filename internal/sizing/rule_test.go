@@ -65,6 +65,8 @@ func runs(job string, wsGiB ...float64) []run {
 	return out
 }
 
+var defaultRule = rule{DefaultMemoryFactor, DefaultOOMFactor, memCap}
+
 func TestRecommend(t *testing.T) {
 	def := core.Size{MemoryLimit: 6 * gib, MemoryRequest: 3 * gib, CPU: 1}
 	oomLast := runs("test (a)", 1, 1, 1)
@@ -101,7 +103,7 @@ func TestRecommend(t *testing.T) {
 		{"oom more than 5 runs ago expires", oomOld, nil, "history", 1.25, 1, 7},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := recommend(tc.exact, tc.legs, def, memCap)
+			got := recommend(tc.exact, tc.legs, def, defaultRule)
 			// fit rounds up to whole MiB, so the expected GiB figures need not be exact.
 			if got.Reason != tc.reason || math.Abs(float64(got.MemoryLimit)-tc.limitGiB*gib) >= mib ||
 				got.MemoryRequest != got.MemoryLimit || got.CPU != tc.cpu || got.runs != tc.runs {
@@ -140,7 +142,7 @@ func TestOOMBumpWithoutMeasurement(t *testing.T) {
 		{job: "j", at: now.Add(-1 * time.Hour), ws: 1 * gib, limit: 6 * gib, complete: true},
 		{job: "j", at: now, limit: 6 * gib, oom: true}, // not measured
 	}
-	rec := recommend(exact, exact, core.Size{MemoryLimit: 6 * gib, MemoryRequest: 3 * gib, CPU: 1}, memCap)
+	rec := recommend(exact, exact, core.Size{MemoryLimit: 6 * gib, MemoryRequest: 3 * gib, CPU: 1}, defaultRule)
 	if rec.Reason != "oom" || rec.MemoryLimit != 9*gib {
 		t.Errorf("recommend = %+v, want a 9 GiB oom bump", rec)
 	}

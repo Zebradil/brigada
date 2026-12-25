@@ -42,6 +42,9 @@ type Config struct {
 	// MemoryLimitByRepository replaces DefaultMemory. Keys are owner/name in any case.
 	MemoryLimitByRepository map[string]int64
 	MemoryCap               int64 // highest limit that history can lead to; 0: 9 GiB
+	// MemoryFactor times the highest working set of past runs is a job's limit, at least 1. After an OOM kill it is
+	// OOMFactor, above 1, times the limit that killed the job. 0: the default.
+	MemoryFactor, OOMFactor float64
 }
 
 // Sizer implements core.Sizer.
@@ -49,7 +52,7 @@ type Sizer struct {
 	history, importURL string
 	def                core.Size
 	limits             map[string]int64 // by lower-case repository
-	limitCap           int64
+	rule               rule
 	log                *slog.Logger
 	http               *http.Client
 	importHTTP         *http.Client // does not follow redirects
@@ -80,6 +83,18 @@ func New(c Config, log *slog.Logger, client *http.Client) (*Sizer, error) {
 	if c.MemoryCap == 0 {
 		c.MemoryCap = memCap
 	}
+	if c.MemoryFactor == 0 {
+		c.MemoryFactor = DefaultMemoryFactor
+	}
+	if c.OOMFactor == 0 {
+		c.OOMFactor = DefaultOOMFactor
+	}
+	if !(c.MemoryFactor >= 1) || math.IsInf(c.MemoryFactor, 1) {
+		return nil, errors.New("memory factor must be at least 1")
+	}
+	if !(c.OOMFactor > 1) || math.IsInf(c.OOMFactor, 1) {
+		return nil, errors.New("OOM factor must be above 1")
+	}
 	limits := map[string]int64{}
 	for repo, limit := range c.MemoryLimitByRepository {
 		owner, name, _ := strings.Cut(repo, "/")
@@ -99,7 +114,7 @@ func New(c Config, log *slog.Logger, client *http.Client) (*Sizer, error) {
 	importHTTP.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &Sizer{history: strings.TrimRight(c.HistoryURL, "/"), importURL: c.ImportURL,
 		def:    core.Size{CPU: cpu, MemoryRequest: c.DefaultMemory, MemoryLimit: c.DefaultMemory, Reason: byDefault},
-		limits: limits, limitCap: c.MemoryCap, log: log, http: client, importHTTP: &importHTTP,
+		limits: limits, rule: rule{c.MemoryFactor, c.OOMFactor, c.MemoryCap}, log: log, http: client, importHTTP: &importHTTP,
 		wake: make(chan struct{}, 1)}, nil
 }
 
@@ -124,7 +139,7 @@ func (s *Sizer) Size(ctx context.Context, ck core.Key) core.Size {
 			log = log.With("history_error", err.Error())
 		}
 	}
-	rec := recommend(exact, legs, def, s.limitCap)
+	rec := recommend(exact, legs, def, s.rule)
 	// A limit of zero comes from complete runs that lack their memory sample.
 	if rec.MemoryLimit <= 0 {
 		rec.Size = def

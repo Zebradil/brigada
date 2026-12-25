@@ -22,6 +22,8 @@ the version.
 | `sizing.default.memory` | quantity | required | Memory request and limit of a job without history |
 | `sizing.memoryByRepository` | map of `owner/name` to quantity | none | Replaces `sizing.default.memory` for a repository, which must be in `repositories` |
 | `sizing.memoryCap` | quantity | `9Gi` | Highest memory limit that history can lead to |
+| `sizing.memoryFactor` | number, at least 1 | `1.25` | A job's memory limit is this times the highest working set of its past runs |
+| `sizing.oomFactor` | number, above 1 | `2` | After an OOM kill the limit is at least this times the limit that killed the job |
 | `podTemplate` | pod template | required | Labels, annotations and spec of the job pods |
 
 Quantities are Kubernetes quantities, such as `500m` or `4Gi`.
@@ -48,6 +50,8 @@ sizing:
   memoryByRepository:
     octo/app: 4Gi
   memoryCap: 9Gi
+  memoryFactor: 1.25
+  oomFactor: 2
 podTemplate:
   metadata:
     labels:

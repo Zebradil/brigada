@@ -13,8 +13,6 @@ import (
 const (
 	gib       = 1 << 30
 	mib       = 1 << 20
-	margin    = 1.25 // over the highest working set; a smaller one lets ordinary variation between runs kill jobs
-	oomFactor = 2.0  // over the limit that killed the job, whose real need is unknown
 	memCap    = 9 * gib
 	maxRuns   = 20
 	minRuns   = 3
@@ -24,6 +22,12 @@ const (
 	cpuNoHist = 1.0
 )
 
+// The defaults of Config's factors.
+const (
+	DefaultMemoryFactor = 1.25 // a smaller one lets ordinary variation between runs kill jobs
+	DefaultOOMFactor    = 2.0  // the real need of a killed job is unknown
+)
+
 // The reasons of a size.
 const (
 	byHistory = "history"
@@ -31,6 +35,12 @@ const (
 	byOOM     = "oom"
 	byDefault = "default"
 )
+
+// rule holds what the configuration sets of the size rule.
+type rule struct {
+	factor, oomFactor float64
+	limitCap          int64
+}
 
 // fit is factor times b bytes, in whole MiB unless the cap is not.
 func fit(b, factor float64, limitCap int64) int64 {
@@ -114,12 +124,12 @@ func cpuRequest(runs []run) float64 {
 
 // recommend sizes a job from the history of its exact key, then of all its matrix legs, then from the default, with an
 // OOM bump on top. exact and legs hold the key's runs and its legs' runs (exact included).
-func recommend(exact, legs []run, def core.Size, limitCap int64) recommendation {
+func recommend(exact, legs []run, def core.Size, r rule) recommendation {
 	var rec recommendation
 	ex, lg := usable(exact), usable(legs)
 	fromRuns := func(runs []run, reason string) {
 		rec = recommendation{runs: len(runs), histMax: maxWS(runs)}
-		rec.MemoryLimit, rec.CPU, rec.Reason = fit(rec.histMax, margin, limitCap), cpuRequest(runs), reason
+		rec.MemoryLimit, rec.CPU, rec.Reason = fit(rec.histMax, r.factor, r.limitCap), cpuRequest(runs), reason
 	}
 	switch {
 	case len(ex) >= minRuns:
@@ -128,22 +138,22 @@ func recommend(exact, legs []run, def core.Size, limitCap int64) recommendation 
 		fromRuns(lg, byMatrix)
 	default:
 		rec = recommendation{Size: def, runs: len(ex), histMax: maxWS(ex)}
-		rec.MemoryLimit, rec.Reason = max(def.MemoryLimit, fit(rec.histMax, margin, limitCap)), byDefault
+		rec.MemoryLimit, rec.Reason = max(def.MemoryLimit, fit(rec.histMax, r.factor, r.limitCap)), byDefault
 	}
 	// OOM bump: the newest OOM kill among the key's last oomKeep+1 finished runs. A kill counts without a
 	// measurement, because verdict and limit come from the pod.
 	var done []run
-	for _, r := range newestFirst(exact) {
-		if r.complete || r.oom {
-			done = append(done, r)
+	for _, e := range newestFirst(exact) {
+		if e.complete || e.oom {
+			done = append(done, e)
 		}
 	}
-	for i, r := range done {
+	for i, last := range done {
 		if i > oomKeep {
 			break
 		}
-		if r.oom {
-			rec.oomBump = fit(r.limit, oomFactor, limitCap)
+		if last.oom {
+			rec.oomBump = fit(last.limit, r.oomFactor, r.limitCap)
 			if rec.oomBump > rec.MemoryLimit {
 				rec.MemoryLimit, rec.Reason = rec.oomBump, byOOM
 			}

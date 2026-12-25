@@ -39,7 +39,7 @@ func TestC1_Example(t *testing.T) {
 	}
 	wantSizing := sizing.Config{HistoryURL: "http://metrics.example.com:8428",
 		ImportURL:  "http://metrics.example.com:8428/api/v1/import/prometheus",
-		DefaultCPU: 0.5, DefaultMemory: 2 << 30, MemoryCap: 9 << 30,
+		DefaultCPU: 0.5, DefaultMemory: 2 << 30, MemoryCap: 9 << 30, MemoryFactor: 1.25, OOMFactor: 2,
 		MemoryLimitByRepository: map[string]int64{"octo/app": 4 << 30}}
 	if !reflect.DeepEqual(s.sizing, wantSizing) {
 		t.Errorf("sizing: %+v", s.sizing)
@@ -67,12 +67,17 @@ func TestC1_Defaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	if s.core.Warm != 1 || s.core.PodStartTimeout != 30*time.Minute || s.credentialsDir != "/etc/brigada/app" ||
-		s.listen != ":8080" || s.sizing.MemoryCap != 9<<30 || s.sizing.HistoryURL != "" || s.sizing.ImportURL != "" {
+		s.listen != ":8080" || s.sizing.MemoryCap != 9<<30 || s.sizing.MemoryFactor != 1.25 ||
+		s.sizing.OOMFactor != 2 || s.sizing.HistoryURL != "" || s.sizing.ImportURL != "" {
 		t.Errorf("%+v", s)
 	}
 	otherCase := strings.Replace(minimal, "sizing: {", "sizing: {memoryByRepository: {Octo/Demo: 2Gi}, ", 1)
 	if _, err := parseConfig([]byte(otherCase)); err != nil {
 		t.Error(err)
+	}
+	factors := strings.Replace(minimal, "sizing: {", "sizing: {memoryFactor: 1.5, oomFactor: 3, ", 1)
+	if s, err = parseConfig([]byte(factors)); err != nil || s.sizing.MemoryFactor != 1.5 || s.sizing.OOMFactor != 3 {
+		t.Errorf("factors 1.5 and 3 give %v and %v, %v", s.sizing.MemoryFactor, s.sizing.OOMFactor, err)
 	}
 	if s, err = parseConfig([]byte(minimal + "warm: 0\n")); err != nil || s.core.Warm != 0 {
 		t.Errorf("warm: 0 gives %d, %v", s.core.Warm, err)
@@ -107,6 +112,10 @@ func TestC1_ErrorsNameTheField(t *testing.T) {
 		{"memory: 1Gi", "memory: [1Gi]", "sizing.default.memory: "},
 		{"memory: 1Gi", "memory: 1Gi, disk: 1Gi", `"sizing.default.disk"`},
 		{"sizing: {", "sizing: {memoryCap: -1, ", "sizing.memoryCap: "},
+		{"sizing: {", "sizing: {memoryFactor: 0.9, ", "sizing.memoryFactor: "},
+		{"sizing: {", "sizing: {memoryFactor: 0, ", "sizing.memoryFactor: "},
+		{"sizing: {", "sizing: {memoryFactor: lots, ", "sizing.memoryFactor"},
+		{"sizing: {", "sizing: {oomFactor: 1, ", "sizing.oomFactor: "},
 		{"sizing: {", "sizing: {memoryByRepository: {octo/demo: lots}, ", "sizing.memoryByRepository[octo/demo]: "},
 		{"sizing: {", "sizing: {memoryByRepository: {demo: 1Gi}, ", "sizing.memoryByRepository[demo]: "},
 		{"sizing: {", "sizing: {memoryByRepository: {octo/dmo: 1Gi}, ",
