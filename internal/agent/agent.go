@@ -81,8 +81,8 @@ func cause(err error) string {
 	return err.Error()
 }
 
-// Run runs the job that the environment describes and returns the exit code of the process.
-func Run() int {
+// Run runs the job that the environment describes and returns the exit code of the process. version is brigada's own.
+func Run(version string) int {
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGTERM, syscall.SIGINT)
@@ -90,7 +90,7 @@ func Run() int {
 	root := cmp.Or(os.Getenv("RUNNER_ROOT"), "/home/runner")
 	var r Report
 	exit := agentFailed
-	if a, err := load(log, signals, root); err != nil {
+	if a, err := load(log, signals, root, version); err != nil {
 		r = newReport(neverRan, err.Error())
 	} else {
 		r, exit = a.run(context.Background())
@@ -119,7 +119,7 @@ func newClient() *http.Client {
 }
 
 // load takes the job's files and writes the Worker's settings. Its errors are fit for the termination message.
-func load(log *slog.Logger, signals <-chan os.Signal, root string) (*agent, error) {
+func load(log *slog.Logger, signals <-chan os.Signal, root, version string) (*agent, error) {
 	dir := cmp.Or(os.Getenv("BRIGADA_JOB_DIR"), "/brigada/job/files")
 	message, settings := filepath.Join(dir, runservice.MessageFile), filepath.Join(dir, runservice.RunnerFile)
 	raw, err := os.ReadFile(message)
@@ -146,6 +146,11 @@ func load(log *slog.Logger, signals <-chan os.Signal, root string) (*agent, erro
 	}
 	if err != nil {
 		return nil, errors.New("could not write the runner settings: " + cause(err))
+	}
+	var named struct{ AgentName string }
+	_ = json.Unmarshal(runner, &named) // the Worker judges the file
+	if err := writeSetupInfo(root, version, named.AgentName, msg.RunnerGroup); err != nil {
+		log.Warn("could not write the setup info", "error", cause(err))
 	}
 	client := newClient()
 	worker := cmp.Or(os.Getenv("BRIGADA_WORKER"), "/home/runner/bin/Runner.Worker")

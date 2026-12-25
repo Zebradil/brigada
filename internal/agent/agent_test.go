@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -30,7 +31,7 @@ func TestMain(m *testing.M) {
 		if len(os.Args) == 4 && os.Args[1] == "spawnclient" {
 			stockWorker(scenario)
 		}
-		os.Exit(Run())
+		os.Exit(Run("1.2.3"))
 	}
 	os.Exit(m.Run())
 }
@@ -40,6 +41,7 @@ type seen struct {
 	Args     []string
 	Env      []string
 	Runner   string
+	Setup    []struct{ Group, Detail string }
 	Type     uint32
 	Body     []byte
 	Blocking bool
@@ -65,6 +67,8 @@ func stockWorker(scenario string) {
 	s.Pipe = syscall.Fstat(4, &out) == nil && out.Mode&syscall.S_IFMT == syscall.S_IFIFO
 	runner, _ := os.ReadFile(filepath.Join(root, ".runner"))
 	s.Runner = string(runner)
+	setup, _ := os.ReadFile(filepath.Join(root, ".setup_info"))
+	_ = json.Unmarshal(setup, &s.Setup)
 	var err error
 	if s.Type, s.Body, err = readFrame(in); err != nil {
 		os.Exit(1)
@@ -136,8 +140,10 @@ func orphan() {
 const (
 	token  = "synthetic-job-token"
 	envVal = "synthetic-environment-value"
+
+	runnerFile = `{"AgentName":"app-1","workFolder":"_work"}`
 	// The padding makes the frame larger than a pipe's buffer.
-	jobTemplate = `{"plan":{"planId":"plan-1"},"jobId":"job-1","jobDisplayName":"tést 🦀","resources":{"endpoints":[` +
+	jobTemplate = `{"plan":{"planId":"plan-1"},"variables":{"system.runnerGroupName":{"value":"Default"}},"jobId":"job-1","jobDisplayName":"tést 🦀","resources":{"endpoints":[` +
 		`{"name":"SystemVssConnection","url":%q,"authorization":{"parameters":{"AccessToken":%q}}}]},"padding":%q}` + "\n"
 )
 
@@ -183,7 +189,7 @@ func startPod(t *testing.T, scenario string, renew http.HandlerFunc, env ...stri
 		t.Fatal(err)
 	}
 	p.write("job/"+runservice.MessageFile, p.message)
-	p.write("job/"+runservice.RunnerFile, `{"workFolder":"_work"}`)
+	p.write("job/"+runservice.RunnerFile, runnerFile)
 
 	self, err := os.Executable()
 	if err != nil {
@@ -252,11 +258,12 @@ func (p *pod) ends(code int, want Report) Usage {
 	return usage
 }
 
-func TestJob(t *testing.T) { // A2, A3, A7, A8, A9, S5
+func TestJob(t *testing.T) { // A2, A3, A7, A8, A9, A10, S5
 	t.Parallel()
 	dir := t.TempDir()
 	cgroup(t, dir, idleCgroup())
-	p := startPod(t, "succeed", nil, "CI=maybe", "BRIGADA_CGROUP="+dir)
+	p := startPod(t, "succeed", nil, "CI=maybe", "BRIGADA_CGROUP="+dir, "BRIGADA_CPU_REQUEST=1500m",
+		"BRIGADA_MEMORY_LIMIT=6Gi", "BRIGADA_SIZE_REASON=history")
 	s := p.seen()
 	units := make([]uint16, len(s.Body)/2)
 	_, _ = binary.Decode(s.Body, binary.LittleEndian, units)
@@ -269,8 +276,20 @@ func TestJob(t *testing.T) { // A2, A3, A7, A8, A9, S5
 	if s.JobFiles != 0 {
 		t.Errorf("%d job files are left for the steps to read", s.JobFiles)
 	}
-	if s.Runner != `{"workFolder":"_work"}` {
+	if s.Runner != runnerFile {
 		t.Errorf(".runner holds %q", s.Runner)
+	}
+	host, _ := os.Hostname()
+	if len(s.Setup) != 1 || s.Setup[0].Group != "Runner" {
+		t.Fatalf(".setup_info holds %+v", s.Setup)
+	}
+	setup := strings.Split(s.Setup[0].Detail, "\n")
+	for _, line := range []string{"Runner name: app-1", "Runner group name: Default", "Machine name: " + host,
+		"brigada version: 1.2.3", "Architecture: " + runtime.GOARCH, "Memory limit: 6Gi", "Size based on: history",
+		fmt.Sprintf("CPU request: 1500m (no limit, %d CPUs visible)", runtime.NumCPU())} {
+		if !slices.Contains(setup, line) {
+			t.Errorf(".setup_info lacks %q: %q", line, setup)
+		}
 	}
 	for _, kv := range []string{"GITHUB_ACTIONS=true", "CI=maybe", "DOTNET_EnableDiagnostics=0", "SOME_SECRET=" + envVal,
 		"RUNNER_ROOT=" + filepath.Join(p.dir, "root")} {
@@ -412,6 +431,20 @@ func TestA4_KillsProcessGroup(t *testing.T) {
 	}
 	if code := <-w.exited; code != 137 {
 		t.Errorf("exit code %d, want 137", code)
+	}
+}
+
+func TestOSName(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "os-release")
+	if got := osName(path); got != "" {
+		t.Errorf("got %q without the file", got)
+	}
+	text := "NAME=\"Ubuntu\"\nPRETTY_NAME=\"Ubuntu 24.04.3 LTS\"\nID=ubuntu\n"
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := osName(path); got != "Ubuntu 24.04.3 LTS" {
+		t.Errorf("got %q", got)
 	}
 }
 

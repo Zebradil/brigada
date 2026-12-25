@@ -163,6 +163,12 @@ func (c *Cluster) pod(job *core.Job, size core.Size) *corev1.Pod {
 		corev1.ResourceMemory: *resource.NewQuantity(size.MemoryLimit, resource.BinarySI),
 	})
 	delete(r.Resources.Limits, corev1.ResourceCPU)
+	// For the top of the job's log (A10).
+	r.Env = append(r.Env,
+		corev1.EnvVar{Name: "BRIGADA_CPU_REQUEST", Value: r.Resources.Requests.Cpu().String()},
+		corev1.EnvVar{Name: "BRIGADA_MEMORY_LIMIT", Value: r.Resources.Limits.Memory().String()},
+		corev1.EnvVar{Name: "BRIGADA_SIZE_REASON", Value: size.Reason},
+	)
 	return pod
 }
 

@@ -32,7 +32,7 @@ Numbered rules; tests name the rule they cover. "Must" is meant literally. Terms
 
 - **J1** After `acquirejob`, brigada saves the job Secret before anything else, then creates the pod. The Secret holds the job message as received and the runner's `.runner` file; never `.credentials`, `.credentials_rsaparams`, the session ID or the App key. Only the init container mounts it: job steps must not find the message, which holds the job token and all secrets.
 - **J2** One name identifies the runner registration, the pod and, with a suffix, both Secrets.
-- **J3** The pod is the configured template with: an init container that installs the agent and copies the job Secret's files into a memory volume, the agent as the command of the container `runner`, the memory volume (writable) and the control file mounted there, resources from sizing, `restartPolicy: Never`, no service account token, no service links.
+- **J3** The pod is the configured template with: an init container that installs the agent and copies the job Secret's files into a memory volume, the agent as the command of the container `runner`, the memory volume (writable) and the control file mounted there, resources from sizing, these resources and their reason as `BRIGADA_` variables, `restartPolicy: Never`, no service account token, no service links.
 - **J4** Before creating the pod, brigada marks the job Secret as started. A marked job whose pod is missing is never started again: its pod was lost. Exception: the create call itself failed and the pod does not exist.
 - **J5** brigada renews the lock every 60 seconds from acquire until the container `runner` has started. A failed renewal is retried every 10 seconds. "Job not found" means the job is over on GitHub: brigada deletes the pod and reports nothing.
 - **J6** The job fails when the container `runner` has not started within `podStartTimeout`, or 2 minutes before the job token expires, whichever is earlier. The annotation carries the last scheduling or waiting reason.
@@ -49,6 +49,7 @@ Numbered rules; tests name the rule they cover. "Must" is meant literally. Terms
 - **A7** Exit code: 102 after a completion under A5, else the Worker's own if it is 100 to 105, else 1; 1 also when the Worker never ran.
 - **A8** The termination message is JSON: `v` (1), `worker_exit`, `worker_version` (from the Worker's trace log), `reason` (one line, only when the exit code is 1 or after a completion under A5) and `usage` (S5). It holds no tokens and no environment values.
 - **A9** Worker output goes to the container's log.
+- **A10** Before the Worker starts, the agent writes `.setup_info` into `RUNNER_ROOT`, which the Worker prints at the top of the job's log: runner name and group, machine name, brigada version, OS, kernel, architecture, CPU request, memory limit and what the size is based on. Nothing else about the cluster goes in, since the logs of public repositories are public. A failure to write it is logged and does not stop the job.
 
 ## 5. The end of a job
 
