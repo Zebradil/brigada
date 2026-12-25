@@ -13,7 +13,8 @@ import (
 const (
 	gib       = 1 << 30
 	mib       = 1 << 20
-	margin    = 2.0 // working sets were seen to jump to 2.5x their history, and an OOM kill fails the job
+	margin    = 1.25 // over the highest working set; a smaller one lets ordinary variation between runs kill jobs
+	oomFactor = 2.0  // over the limit that killed the job, whose real need is unknown
 	memCap    = 9 * gib
 	maxRuns   = 20
 	minRuns   = 3
@@ -31,9 +32,9 @@ const (
 	byDefault = "default"
 )
 
-// fit is the limit for a job whose working set reaches b bytes, in whole MiB unless the cap is not.
-func fit(b float64, limitCap int64) int64 {
-	return int64(min(math.Ceil(b*margin/mib)*mib, float64(limitCap)))
+// fit is factor times b bytes, in whole MiB unless the cap is not.
+func fit(b, factor float64, limitCap int64) int64 {
+	return int64(min(math.Ceil(b*factor/mib)*mib, float64(limitCap)))
 }
 
 // key holds the labels of the ci_job_* series, in lower case.
@@ -118,7 +119,7 @@ func recommend(exact, legs []run, def core.Size, limitCap int64) recommendation 
 	ex, lg := usable(exact), usable(legs)
 	fromRuns := func(runs []run, reason string) {
 		rec = recommendation{runs: len(runs), histMax: maxWS(runs)}
-		rec.MemoryLimit, rec.CPU, rec.Reason = fit(rec.histMax, limitCap), cpuRequest(runs), reason
+		rec.MemoryLimit, rec.CPU, rec.Reason = fit(rec.histMax, margin, limitCap), cpuRequest(runs), reason
 	}
 	switch {
 	case len(ex) >= minRuns:
@@ -127,7 +128,7 @@ func recommend(exact, legs []run, def core.Size, limitCap int64) recommendation 
 		fromRuns(lg, byMatrix)
 	default:
 		rec = recommendation{Size: def, runs: len(ex), histMax: maxWS(ex)}
-		rec.MemoryLimit, rec.Reason = max(def.MemoryLimit, fit(rec.histMax, limitCap)), byDefault
+		rec.MemoryLimit, rec.Reason = max(def.MemoryLimit, fit(rec.histMax, margin, limitCap)), byDefault
 	}
 	// OOM bump: the newest OOM kill among the key's last oomKeep+1 finished runs. A kill counts without a
 	// measurement, because verdict and limit come from the pod.
@@ -142,7 +143,7 @@ func recommend(exact, legs []run, def core.Size, limitCap int64) recommendation 
 			break
 		}
 		if r.oom {
-			rec.oomBump = fit(r.limit, limitCap)
+			rec.oomBump = fit(r.limit, oomFactor, limitCap)
 			if rec.oomBump > rec.MemoryLimit {
 				rec.MemoryLimit, rec.Reason = rec.oomBump, byOOM
 			}

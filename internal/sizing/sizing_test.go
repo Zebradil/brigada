@@ -83,7 +83,7 @@ func TestS2_SizeFromHistory(t *testing.T) {
 		got = r
 		io.WriteString(w, history("1073741824", "536870912", "805306368"))
 	})
-	want := core.Size{CPU: 1, MemoryRequest: 2 * gib, MemoryLimit: 2 * gib, Reason: byHistory}
+	want := core.Size{CPU: 1, MemoryRequest: 1.25 * gib, MemoryLimit: 1.25 * gib, Reason: byHistory}
 	if size := s.Size(t.Context(), ciCheck); size != want {
 		t.Errorf("size %+v, want %+v", size, want)
 	}
@@ -101,7 +101,7 @@ func TestS2_SizeFromHistory(t *testing.T) {
 		t.Fatalf("want one JSON line: %v\n%s", err, logs)
 	}
 	if line["repo"] != "octo/app" || line["job"] != "ci / check" || line["reason"] != byHistory || line["runs"] != 3.0 ||
-		line["memory_limit_bytes"] != 2.0*gib {
+		line["memory_limit_bytes"] != 1.25*gib {
 		t.Errorf("log %v", line)
 	}
 }
@@ -161,7 +161,7 @@ func TestS2_SizeFromAllSeries(t *testing.T) {
 	})
 	for job, want := range map[string]core.Size{
 		"test (a)": {CPU: 1.5, MemoryRequest: 6 * gib, MemoryLimit: 6 * gib, Reason: byOOM},
-		"test (b)": {CPU: 1.5, MemoryRequest: 8 * gib, MemoryLimit: 8 * gib, Reason: byMatrix},
+		"test (b)": {CPU: 1.5, MemoryRequest: 5 * gib, MemoryLimit: 5 * gib, Reason: byMatrix},
 	} {
 		if got := s.Size(t.Context(), core.Key{Repository: "octo/app", Workflow: "w", Job: job}); got != want {
 			t.Errorf("%s: size %+v, want %+v", job, got, want)
@@ -226,9 +226,9 @@ func TestS3_BadHistoryGivesDefault(t *testing.T) {
 		"empty":            {200, `{"status":"success","data":{"result":[]}}`, def, false},
 		"only NaN and Inf": {200, history("NaN", "NaN", "+Inf"), def, false},
 		"one NaN": {200, history("NaN", "1073741824", "1073741824"),
-			core.Size{CPU: 1, MemoryRequest: 2 * gib, MemoryLimit: 2 * gib, Reason: byHistory}, false},
-		"two runs above the default": {200, history("4294967296", "1073741824"),
-			core.Size{CPU: 1, MemoryRequest: 8 * gib, MemoryLimit: 8 * gib, Reason: byDefault}, false},
+			core.Size{CPU: 1, MemoryRequest: 1.25 * gib, MemoryLimit: 1.25 * gib, Reason: byHistory}, false},
+		"two runs above the default": {200, history("6442450944", "1073741824"),
+			core.Size{CPU: 1, MemoryRequest: 7.5 * gib, MemoryLimit: 7.5 * gib, Reason: byDefault}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := Config{HistoryURL: "http://history", MemoryLimitByRepository: map[string]int64{"octo/app": 5 * gib}}
