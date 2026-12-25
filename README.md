@@ -15,6 +15,37 @@ The name is Russian _бригада_, a work crew.
 4. An agent in the pod feeds the job to GitHub's stock `Runner.Worker` and keeps the job alive on GitHub.
 5. All state is in Secrets and pods, so a restarted controller continues every job.
 
+## Job sizes
+
+brigada keeps the usage history of a job under three things: the repository, the workflow file that defines the job, and
+the job's display name. For a job of a reusable workflow, that file is the reusable one. Inputs, the event and the
+calling workflow are not part of the key, so runs that do different work under one name share one history. The largest
+recent run sets the size of the next one, and a run that needs much more than that can be killed for its memory.
+
+If an input decides how much work a job does, put it in the job's name:
+
+```yaml
+on:
+  workflow_call:
+    inputs:
+      set:
+        type: string
+        required: true
+
+jobs:
+  build:
+    name: build (${{ inputs.set }})
+```
+
+- Keep the value in parentheses at the end of the name. brigada then treats the variants like the legs of a matrix: one
+  with fewer than three measured runs is sized from all of them together, if they have three.
+- Use a few fixed values without parentheses of their own. A commit or a version makes every run a new job without
+  history.
+- A new name is a new status check, so update branch protection that requires the old one.
+
+If the reusable workflow is not yours, set `name` on the job that calls it. GitHub puts that name in front of the names
+of the called jobs, so each variant has its own history but starts from the default size.
+
 ## Compared with ARC
 
 [Actions Runner Controller](https://github.com/actions/actions-runner-controller) (ARC) is GitHub's own controller for
