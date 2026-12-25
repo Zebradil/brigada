@@ -145,7 +145,8 @@ func TestJ3_Pod(t *testing.T) {
 	r := s.Containers[0]
 	equal(t, "command", r.Command, []string{"/brigada/bin/brigada-agent", "run"})
 	equal(t, "args", len(r.Args), 0)
-	equal(t, "env", len(r.Env), 1)
+	equal(t, "env", r.Env[1:], []corev1.EnvVar{{Name: "BRIGADA_CPU_REQUEST", Value: "1500m"},
+		{Name: "BRIGADA_MEMORY_LIMIT", Value: "6Gi"}, {Name: "BRIGADA_SIZE_REASON", Value: "history"}})
 	if r.RestartPolicy != nil || r.RestartPolicyRules != nil {
 		t.Error("the runner may restart")
 	}

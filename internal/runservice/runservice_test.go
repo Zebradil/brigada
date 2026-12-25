@@ -16,6 +16,7 @@ import (
 func message(url string) []byte {
 	claims := base64.RawURLEncoding.EncodeToString([]byte(`{"exp":1700000000}`))
 	return fmt.Appendf(nil, `{"plan":{"planId":"p1"},"jobId":"j1","jobDisplayName":"build (a, b)","billingOwnerId":"U_1",
+		"variables":{"system.runnerGroupName":{"value":"Default"},"odd":7},
 		"contextData":{"github":{"t":2,"d":[{"k":"repository","v":"o/r"},{"k":"run_id","v":"42"},{"k":"event","v":{"t":2}}]},
 		"job":{"t":2,"d":[{"k":"workflow_ref","v":"o/r/.github/workflows/ci.yaml@refs/heads/main"}]}},
 		"resources":{"endpoints":[{"name":"SystemVssConnection","url":%q,"authorization":{"parameters":{"AccessToken":"h.%s.s"}}}]}}`, url, claims)
@@ -27,6 +28,7 @@ func TestParse(t *testing.T) {
 		t.Fatal(err)
 	}
 	if m.PlanID != "p1" || m.JobID != "j1" || m.DisplayName != "build (a, b)" || m.Repository != "o/r" || m.RunID != "42" ||
+		m.RunnerGroup != "Default" ||
 		m.WorkflowRef != "o/r/.github/workflows/ci.yaml@refs/heads/main" || !m.Expires.Equal(time.Unix(1700000000, 0)) {
 		t.Errorf("got %+v", m)
 	}

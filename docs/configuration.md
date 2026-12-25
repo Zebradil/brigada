@@ -84,6 +84,9 @@ The image of the container `runner` needs:
 - The runner's root at `/home/runner`, or its path in `RUNNER_ROOT`. The job's user must be able to write to it. The
   unpatched Worker always uses the parent of its `bin` directory, so `RUNNER_ROOT` has to name that one.
 
+The agent replaces the file `.setup_info` in the runner's root. The Worker prints it at the top of each job's log, in the
+group "Runner": runner, brigada version, system, CPU request and memory limit.
+
 The agent sets `DOTNET_EnableDiagnostics=0`, which keeps job steps away from the Worker's memory
 ([ADR 5](adr/0005-two-secrets-per-job.md)). A step that needs .NET debuggers or profilers sets it to 1 in its own `env`.
 

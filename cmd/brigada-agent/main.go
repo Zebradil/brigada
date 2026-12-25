@@ -2,20 +2,28 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 
 	"github.com/zebradil/brigada/internal/agent"
 	"github.com/zebradil/brigada/internal/runservice"
 )
 
+// version is set by the image build.
+var version string
+
 func main() {
+	if info, ok := debug.ReadBuildInfo(); ok {
+		version = cmp.Or(version, info.Main.Version)
+	}
 	switch {
 	case len(os.Args) == 2 && os.Args[1] == "run":
-		os.Exit(agent.Run())
+		os.Exit(agent.Run(version))
 	case len(os.Args) == 5 && os.Args[1] == "install":
 		if err := install(os.Args[2], os.Args[3], os.Args[4]); err != nil {
 			fmt.Fprintln(os.Stderr, "brigada-agent: install:", err)

@@ -41,6 +41,7 @@ type Message struct {
 	Repository       string // github.repository
 	WorkflowRef      string // job.workflow_ref: the file that defines the job, with "@<ref>"
 	RunID            string
+	RunnerGroup      string
 	BillingOwnerID   string
 	Expires          time.Time // of the job token
 	serviceURL, auth string
@@ -54,6 +55,7 @@ func Parse(raw []byte) (*Message, error) {
 		JobDisplayName string
 		BillingOwnerID string
 		ContextData    map[string]json.RawMessage
+		Variables      map[string]json.RawMessage
 		Resources      struct {
 			Endpoints []struct {
 				Name, URL     string
@@ -67,6 +69,10 @@ func Parse(raw []byte) (*Message, error) {
 	gh, job := contextStrings(m.ContextData["github"]), contextStrings(m.ContextData["job"])
 	out := &Message{PlanID: m.Plan.PlanID, JobID: m.JobID, DisplayName: m.JobDisplayName, BillingOwnerID: m.BillingOwnerID,
 		Repository: gh["repository"], RunID: gh["run_id"], WorkflowRef: job["workflow_ref"]}
+	var group struct{ Value string }
+	if json.Unmarshal(m.Variables["system.runnerGroupName"], &group) == nil {
+		out.RunnerGroup = group.Value
+	}
 	for _, e := range m.Resources.Endpoints {
 		if !strings.EqualFold(e.Name, "SystemVssConnection") {
 			continue
