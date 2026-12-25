@@ -17,7 +17,6 @@ const (
 	createLimit   = 7 * time.Second  // after a shutdown began; less than stopLimit
 	cancelMargin  = 30 * time.Second // E6
 	completeLimit = 5 * time.Minute  // E4
-	meterLimit    = 15 * time.Second // S5
 )
 
 // Results of a job as the metrics name them.
@@ -393,13 +392,9 @@ func (j *carrier) finish(ctx context.Context, e *end) {
 	j.log.Info("job ended", "result", e.result, "text", e.Text)
 
 	if j.ran() { // E7
-		j.awaitMeter(ctx)
-		if ctx.Err() != nil {
-			return
-		}
 		s := j.status
 		j.c.sizer.Record(j.rec.Key, Usage{EndedAt: s.EndedAt, Size: j.rec.Size, MemoryLimit: s.Size.MemoryLimit,
-			OOMKilled: s.OOMKilled, Meter: s.Meter})
+			OOMKilled: s.OOMKilled, Measured: s.Report.Usage})
 	}
 	_ = j.retry(ctx, "delete the pod", j.c.executor.Delete)
 	// ErrTakerBusy is no obstacle here: the registration disappears once the forge gives up the job.
@@ -429,21 +424,3 @@ func (j *carrier) forget(ctx context.Context, e *end) {
 
 // ran reports whether the main container is known to have run and ended. The one on a lost node is not.
 func (j *carrier) ran() bool { return !j.status.StartedAt.IsZero() && !j.status.EndedAt.IsZero() }
-
-// awaitMeter waits for the usage sidecar's message.
-func (j *carrier) awaitMeter(ctx context.Context) {
-	limit := time.After(meterLimit)
-	for !j.status.MeterDone {
-		select {
-		case <-ctx.Done():
-			return
-		case <-limit:
-			return
-		case s, ok := <-j.statuses:
-			if !ok || s.EndedAt.IsZero() {
-				return
-			}
-			j.status = s
-		}
-	}
-}

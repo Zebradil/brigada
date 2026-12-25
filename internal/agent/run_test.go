@@ -39,8 +39,8 @@ type sim struct {
 	completed []time.Duration
 }
 
-// simulate starts the agent. renew answers renewals, noted in s.renewed; nil always succeeds.
-func simulate(t *testing.T, renew func(ctx context.Context, s *sim) error, test func(s *sim)) {
+// simulate starts the agent after setup changed it. renew answers renewals, noted in s.renewed; nil always succeeds.
+func simulate(t *testing.T, renew func(ctx context.Context, s *sim) error, test func(s *sim), setup ...func(*agent)) {
 	t.Helper()
 	cancelFile := filepath.Join(t.TempDir(), "cancel")
 	synctest.Test(t, func(t *testing.T) {
@@ -68,6 +68,9 @@ func simulate(t *testing.T, renew func(ctx context.Context, s *sim) error, test 
 				s.started = true
 				return &process{agentEnd, s.exited, func() { s.killed = s.now(); s.exited <- 137 }}, nil
 			},
+		}
+		for _, f := range setup {
+			f(s.a)
 		}
 		go func() {
 			var r Report
@@ -564,7 +567,7 @@ func TestStartFails(t *testing.T) {
 		renew: func(context.Context) error { return nil },
 		start: func() (*process, error) { return nil, &os.PathError{Path: "/secret", Err: syscall.ENOENT} }}
 	r, exit := a.run(t.Context())
-	if want := (Report{1, neverRan, "", "could not start the Worker: no such file or directory"}); r != want || exit != 1 {
+	if want := newReport(neverRan, "could not start the Worker: no such file or directory"); r != want || exit != 1 {
 		t.Errorf("report %+v, exit code %d; want %+v, 1", r, exit, want)
 	}
 }

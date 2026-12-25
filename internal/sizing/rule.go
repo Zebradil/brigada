@@ -129,8 +129,8 @@ func recommend(exact, legs []run, def core.Size, limitCap int64) recommendation 
 		rec = recommendation{Size: def, runs: len(ex), histMax: maxWS(ex)}
 		rec.MemoryLimit, rec.Reason = max(def.MemoryLimit, fit(rec.histMax, limitCap)), byDefault
 	}
-	// OOM bump: the newest OOM kill among the key's last oomKeep+1 finished runs. A kill counts without the meter's
-	// record, because verdict and limit come from the pod.
+	// OOM bump: the newest OOM kill among the key's last oomKeep+1 finished runs. A kill counts without a
+	// measurement, because verdict and limit come from the pod.
 	var done []run
 	for _, r := range newestFirst(exact) {
 		if r.complete || r.oom {

@@ -67,7 +67,10 @@ podTemplate:
 The template needs exactly one container named `runner`. brigada sets its command and its CPU and memory, adds an init
 container with the agent, and forces `restartPolicy: Never`, no service account token and no service links. The names
 `brigada-agent` (containers) and `brigada-bin`, `brigada-secret`, `brigada-job` and `brigada-control` (volumes) are
-reserved. A container `job-meter` is optional: its termination message is the job's usage record.
+reserved.
+
+The agent measures the job's usage itself, which needs nodes with cgroup v2. On others every job gets the default size.
+Without pressure information in the kernel (`psi=1`), the pressure samples are 0.
 
 The image of the container `runner` needs:
 

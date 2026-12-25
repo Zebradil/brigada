@@ -27,13 +27,10 @@ var (
 	defaultSize = core.Size{CPU: 1, MemoryRequest: 6 * gib, MemoryLimit: 6 * gib, Reason: byDefault}
 )
 
-const (
-	labels = `{repo="octo/app",workflow="octo/ci/.github/workflows/ci.yaml",job="ci / check"}`
-	meter  = `{"v":1,"interval_ms":1000,"samples":33,"job_start":"2026-12-21T02:32:31Z",` +
-		`"job_end":"2026-12-21T02:33:04Z","ws_max":2147483648,"ws_max_at":"2026-12-21T02:32:50Z","peak":2684354560,` +
-		`"limit":4294967296,"cpu_s":20.5,` +
-		`"psi_mem_some_s":0,"psi_mem_full_s":0.1,"psi_cpu_some_s":0.3,"psi_io_full_s":0,"end":"sigterm"}` + "\n"
-)
+const labels = `{repo="octo/app",workflow="octo/ci/.github/workflows/ci.yaml",job="ci / check"}`
+
+var measured = core.Measurement{EndedAt: time.Date(2026, 12, 21, 2, 33, 4, 0, time.UTC), Duration: 33,
+	WorkingSetMax: 2147483648, MemoryPeak: 2684354560, CPU: 20.5, MemoryPressureFull: 0.1, CPUPressureSome: 0.3}
 
 // newSizer returns a sizer that talks to handler, and its log. Create it inside the synctest bubble, if there is one.
 func newSizer(t *testing.T, c Config, handler http.HandlerFunc) (*Sizer, *syncBuffer) {
@@ -109,7 +106,7 @@ func TestS2_SizeFromHistory(t *testing.T) {
 	}
 }
 
-// matrix is a query result with all six series of runs; an incomplete run has only those that need no meter.
+// matrix is a query result with all six series of runs; an incomplete run has only those that need no measurement.
 func matrix(t *testing.T, runs []run) string {
 	t.Helper()
 	var result []map[string]any
@@ -344,12 +341,12 @@ func start(t *testing.T, s *Sizer) (stop func()) {
 	}
 }
 
-// S4 and S5: the samples of a run, with and without a usable meter message.
+// S4 and S5: the samples of a run, measured or not.
 func TestS4_Samples(t *testing.T) {
 	ended := time.Date(2026, 12, 21, 2, 33, 10, 0, time.UTC)
 	size := core.Size{CPU: 1.5, MemoryRequest: gib, MemoryLimit: 4 * gib, Reason: byHistory}
 	const jobEnd, podEnd = " 1797820384000", " 1797820390000"
-	withoutMeter := []string{
+	unmeasured := []string{
 		"ci_job_memory_limit_bytes" + labels + " 4294967296" + podEnd,
 		"ci_job_oom_killed" + labels + " 0" + podEnd,
 		"ci_job_record_complete" + labels + " 0" + podEnd,
@@ -360,7 +357,7 @@ func TestS4_Samples(t *testing.T) {
 		usage core.Usage
 		want  []string
 	}{
-		"complete": {core.Usage{EndedAt: ended, Size: size, MemoryLimit: 5 * gib, Meter: meter}, []string{
+		"complete": {core.Usage{EndedAt: ended, Size: size, MemoryLimit: 5 * gib, Measured: measured}, []string{
 			"ci_job_memory_limit_bytes" + labels + " 5368709120" + jobEnd,
 			"ci_job_oom_killed" + labels + " 0" + jobEnd,
 			"ci_job_record_complete" + labels + " 1" + jobEnd,
@@ -374,13 +371,9 @@ func TestS4_Samples(t *testing.T) {
 			"ci_job_recommended_cpu_request" + labels + " 1.5" + jobEnd,
 			"ci_job_recommendation_exceeded" + labels + " 0" + jobEnd,
 		}},
-		"no meter": {core.Usage{EndedAt: ended, Size: size, MemoryLimit: 4 * gib}, withoutMeter},
-		"meter without samples": {core.Usage{EndedAt: ended, Size: size, MemoryLimit: 4 * gib,
-			Meter: `{"v":1,"interval_ms":100,"samples":0,"end":"sigterm"}`}, withoutMeter},
-		"unknown meter version": {core.Usage{EndedAt: ended, Size: size, MemoryLimit: 4 * gib,
-			Meter: strings.Replace(meter, `"v":1`, `"v":2`, 1)}, withoutMeter},
-		"unknown applied limit": {core.Usage{EndedAt: ended, Size: size}, withoutMeter},
-		"OOM kill without meter": {core.Usage{EndedAt: ended, Size: size, MemoryLimit: 4 * gib, OOMKilled: true}, []string{
+		"not measured":          {core.Usage{EndedAt: ended, Size: size, MemoryLimit: 4 * gib}, unmeasured},
+		"unknown applied limit": {core.Usage{EndedAt: ended, Size: size}, unmeasured},
+		"OOM kill, not measured": {core.Usage{EndedAt: ended, Size: size, MemoryLimit: 4 * gib, OOMKilled: true}, []string{
 			"ci_job_memory_limit_bytes" + labels + " 4294967296" + podEnd,
 			"ci_job_oom_killed" + labels + " 1" + podEnd,
 			"ci_job_record_complete" + labels + " 0" + podEnd,
@@ -438,7 +431,7 @@ func TestExpositionEscapesLabels(t *testing.T) {
 
 func TestS4_LogsOnlyWithoutImportURL(t *testing.T) {
 	s, logs := newSizer(t, Config{}, func(http.ResponseWriter, *http.Request) { t.Error("a write") })
-	s.Record(ciCheck, core.Usage{Meter: meter})
+	s.Record(ciCheck, core.Usage{Measured: measured})
 	if len(s.waiting()) != 0 || strings.Count(logs.String(), "\n") != 1 ||
 		!strings.Contains(logs.String(), `"ci_job_record_complete":1`) {
 		t.Errorf("%d waiting, log %s", len(s.waiting()), logs)
@@ -451,7 +444,7 @@ func TestS4_RetryKeepsTimestamp(t *testing.T) {
 		s, _ := newSizer(t, Config{ImportURL: "http://import"}, im.ServeHTTP)
 		defer start(t, s)()
 		begin := time.Now()
-		s.Record(ciCheck, core.Usage{Meter: meter})
+		s.Record(ciCheck, core.Usage{Measured: measured})
 		time.Sleep(10 * time.Minute)
 		synctest.Wait()
 		for i, at := range im.attempts {

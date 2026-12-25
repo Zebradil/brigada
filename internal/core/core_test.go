@@ -433,22 +433,17 @@ func TestE4_CompleteFails(t *testing.T) {
 	}
 }
 
-func TestS5_MeterDoesNotDelayTheReport(t *testing.T) {
-	for meterAfter, want := range map[time.Duration]string{10 * time.Second: "usage", time.Minute: ""} {
-		synctest.Test(t, func(t *testing.T) {
-			job := &fakeJob{runFor: time.Minute, exit: 137, oom: true, meterAfter: meterAfter}
-			w := newWorld(t, job)
-			w.run(t, testConfig(), time.Hour)
-			if late := job.overAt.Sub(job.podEnded); late > time.Second {
-				t.Errorf("reported %s after the end", late)
-			}
-			size := Size{CPU: 1, MemoryRequest: 2 << 30, MemoryLimit: 2 << 30, Reason: "default"}
-			u := Usage{EndedAt: job.podEnded, Size: size, MemoryLimit: 2 << 30, OOMKilled: true, Meter: want}
-			if !slices.Equal(w.usages, []Usage{u}) {
-				t.Errorf("usage %+v, want %+v", w.usages, u)
-			}
-		})
-	}
+func TestS5_Usage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		job := &fakeJob{runFor: time.Minute, exit: 137, oom: true, usage: Measurement{CPU: 7}}
+		w := newWorld(t, job)
+		w.run(t, testConfig(), time.Hour)
+		size := Size{CPU: 1, MemoryRequest: 2 << 30, MemoryLimit: 2 << 30, Reason: "default"}
+		u := Usage{EndedAt: job.podEnded, Size: size, MemoryLimit: 2 << 30, OOMKilled: true, Measured: job.usage}
+		if !slices.Equal(w.usages, []Usage{u}) {
+			t.Errorf("usage %+v, want %+v", w.usages, u)
+		}
+	})
 }
 
 func TestE6_CancelOfARunningJob(t *testing.T) {
@@ -727,8 +722,8 @@ func TestE2_SavedCauseIsDroppedOnceThePodStarts(t *testing.T) {
 	})
 }
 
-// TestMetrics_RestartDuringTheMeterWait: the job is over for the forge, which cannot say how it ended.
-func TestMetrics_RestartDuringTheMeterWait(t *testing.T) {
+// TestMetrics_RestartBeforeTheCleanUp: the job is over for the forge, which cannot say how it ended.
+func TestMetrics_RestartBeforeTheCleanUp(t *testing.T) {
 	for result, test := range map[string]struct {
 		job      fakeJob
 		failures float64
@@ -740,11 +735,10 @@ func TestMetrics_RestartDuringTheMeterWait(t *testing.T) {
 	} {
 		synctest.Test(t, func(t *testing.T) {
 			job := &test.job
-			job.runFor, job.meterAfter = time.Minute, 10*time.Second
+			job.runFor = time.Minute
 			w := newWorld(t, job)
-			first := w.start(t, testConfig(), immortal)
-			w.pass(65 * time.Second)
-			first.shutdown()
+			first := w.start(t, testConfig(), func(call string, after bool) bool { return call == "Record 1" && !after })
+			<-first.done
 			second := w.run(t, testConfig(), time.Hour)
 			for name, want := range map[string]float64{"brigada_jobs_completed_total": 1, "brigada_job_duration_seconds": 1,
 				"brigada_job_infrastructure_failures_total": test.failures} {

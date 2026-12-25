@@ -47,7 +47,7 @@ Numbered rules; tests name the rule they cover. "Must" is meant literally. Terms
 - **A5** SIGTERM or SIGINT without a cancel, while the Worker runs: the agent completes the job as `failed` with one annotation that says that the pod was shut down, because the Worker's own completion carries none. It tries twice, 5 seconds in total at most. Then, whatever came of it, it sends frame 3, so that the Worker ends its steps and uploads its log. If the agent completed the job, it stops renewing, ignores a later cancel and exits with 102 whatever the Worker's exit code. If not, the Worker completes the job. A Worker that completed the job by itself before that wins. SIGTERM after a cancel changes nothing.
 - **A6** Renewal says "job not found": the agent sends frame 2 and kills the Worker after 30 seconds.
 - **A7** Exit code: 102 after a completion under A5, else the Worker's own if it is 100 to 105, else 1; 1 also when the Worker never ran.
-- **A8** The termination message is JSON: `v` (1), `worker_exit`, `worker_version` (from the Worker's trace log) and `reason` (one line, only when the exit code is 1 or after a completion under A5). It holds no tokens and no environment values.
+- **A8** The termination message is JSON: `v` (1), `worker_exit`, `worker_version` (from the Worker's trace log), `reason` (one line, only when the exit code is 1 or after a completion under A5) and `usage` (S5). It holds no tokens and no environment values.
 - **A9** Worker output goes to the container's log.
 
 ## 5. The end of a job
@@ -75,7 +75,7 @@ Numbered rules; tests name the rule they cover. "Must" is meant literally. Terms
 - **S2** The size comes from the runs of the last 30 days by the rule in `internal/sizing`; without history from the configured default, per repository if set. The memory request always equals the limit: a burst waits for room instead of overcommitting a node.
 - **S3** A failed or slow history query (over 2 seconds) gives the default size and never delays or fails a job.
 - **S4** After each job brigada writes the `ci_job_*` samples through the import endpoint. Failed writes are retried every 30 seconds, at most 20 times, at most 1000 waiting.
-- **S5** Usage comes from the `job-meter` container's termination message if the template has one. brigada waits up to 15 seconds for it after `runner` ended.
+- **S5** The agent measures its container from the Worker's start to its end, through the container's own cgroup (v2): the highest working set, sampled every 100 ms, the memory peak, CPU time and pressure. A job without a measurement, for example after an OOM kill, is recorded as incomplete. An OOM kill still raises the next sizes, because the verdict and the limit come from the pod.
 
 ## 8. Configuration and operation
 

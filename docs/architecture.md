@@ -10,7 +10,7 @@ brigada is one controller process and one agent binary, shipped in one image.
 | Demand | Jobs GitHub has assigned to a repository's scale set and that are not over |
 | Job | One acquired job. It has the name of the taker that acquired it |
 | Job pod | The pod that runs one job. Its main container is called `runner` |
-| Agent | brigada's program in the job pod. Starts the Worker and keeps the job's lock |
+| Agent | brigada's program in the job pod. Starts the Worker, keeps the job's lock and measures the usage |
 | Worker | GitHub's stock `Runner.Worker`, unchanged |
 | Unit | The goroutine that carries one taker, its job and its pod from creation to clean-up |
 
@@ -24,7 +24,7 @@ brigada is one controller process and one agent binary, shipped in one image.
 | `internal/github` | Scale sets, takers (chapter 2), completing and renewing for the controller | Kubernetes |
 | `internal/runservice` | Job message fields, `renewjob`, `completejob`. Shared by controller and agent | |
 | `internal/kube` | Pods and state Secrets | GitHub |
-| `internal/agent` | Chapter 4 | client-go |
+| `internal/agent` | Chapter 4, S5 | client-go |
 | `internal/sizing` | Size rule, history query, usage records | |
 
 `internal/core/ports.go` holds the interfaces between them. Core gets everything through these, so all of core is

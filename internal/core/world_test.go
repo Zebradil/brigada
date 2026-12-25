@@ -31,7 +31,7 @@ var (
 )
 
 // unseen is what a watch tells of a pod that was gone before the watch began, or never existed.
-var unseen = Status{Phase: Missing, Reason: "the job's pod does not exist", ExitCode: -1, MeterDone: true}
+var unseen = Status{Phase: Missing, Reason: "the job's pod does not exist", ExitCode: -1}
 
 // fakeJob is a job on the fake forge. The first fields are the test's plan, the others what happened.
 type fakeJob struct {
@@ -47,7 +47,7 @@ type fakeJob struct {
 	nodeLost       bool // the pod's end is only assumed, and its object stays
 	reason         string
 	agentReason    string
-	meterAfter     time.Duration // the usage sidecar ends this long after the job
+	usage          Measurement
 	cancelWaiting  time.Duration // the user cancels this long after the acquisition
 	cancelRunning  time.Duration // the user cancels this long after the Worker's start
 	ignoresCancel  bool
@@ -221,7 +221,7 @@ func (w *world) live(name string, p *fakePod) {
 		if last.EndedAt.IsZero() {
 			last.Reason = "the job's pod was deleted"
 		}
-		last.Phase, last.MeterDone = Missing, true
+		last.Phase = Missing
 		w.graves[name] = last
 		delete(w.pods, name)
 	}
@@ -272,8 +272,7 @@ func (w *world) live(name string, p *fakePod) {
 	w.do(func() {
 		s, before := &p.status, p.status
 		s.Phase, s.ExitCode, s.EndedAt, s.OOMKilled, s.Reason = Ended, exit, time.Now(), j.oom, j.reason
-		s.Report = Report{V: 1, WorkerExit: exit, WorkerVersion: "2.0.0", Reason: j.agentReason}
-		s.MeterDone = j.meterAfter == 0
+		s.Report = Report{V: 1, WorkerExit: exit, WorkerVersion: "2.0.0", Reason: j.agentReason, Usage: j.usage}
 		j.podEnded = time.Now()
 		if result, ok := workerResults[exit]; ok {
 			w.end(j, result)
@@ -281,7 +280,7 @@ func (w *world) live(name string, p *fakePod) {
 			w.lock(j)
 		}
 		if j.nodeLost {
-			s.ExitCode, s.EndedAt, s.Report, s.MeterDone = -1, time.Time{}, Report{}, false
+			s.ExitCode, s.EndedAt, s.Report = -1, time.Time{}, Report{}
 		}
 		if j.vanishes {
 			bury(before)
@@ -292,20 +291,10 @@ func (w *world) live(name string, p *fakePod) {
 	if j.vanishes || j.swept || j.nodeLost {
 		return
 	}
-	var meter <-chan time.Time
-	if j.meterAfter > 0 {
-		meter = time.After(j.meterAfter)
-	}
-	for {
-		select {
-		case <-meter:
-			w.do(func() { p.status.Meter, p.status.MeterDone = "usage", true })
-		case <-p.deleted:
-			gone()
-			return
-		case <-w.ctx.Done():
-			return
-		}
+	select {
+	case <-p.deleted:
+		gone()
+	case <-w.ctx.Done():
 	}
 }
 

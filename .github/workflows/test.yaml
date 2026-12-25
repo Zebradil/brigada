@@ -27,4 +27,4 @@ jobs:
         run: |
           CGO_ENABLED=0 go test -c -o agent.test ./internal/agent
           docker run --rm -v "$PWD/agent.test:/agent.test:ro" -e TEST_STOCK_WORKER=/home/runner/bin/Runner.Worker \
-            ghcr.io/actions/actions-runner:2.338.2@sha256:6d0b2d80d80f143f77dcb676e50920100bbb547e39e883454d57f45ab8c31300 /agent.test -test.v -test.run StockWorker
+            ghcr.io/actions/actions-runner:2.338.2@sha256:6d0b2d80d80f143f77dcb676e50920100bbb547e39e883454d57f45ab8c31300 /agent.test -test.v -test.run "StockWorker|ContainerUsage"

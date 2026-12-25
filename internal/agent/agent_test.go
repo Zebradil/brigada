@@ -195,7 +195,8 @@ func startPod(t *testing.T, scenario string, renew http.HandlerFunc, env ...stri
 		return name == "CI" || name == "GITHUB_ACTIONS" || name == "DOTNET_EnableDiagnostics"
 	}), "TEST_WORKER="+scenario, "TEST_JOB_DIR="+jobDir, "SOME_SECRET="+envVal, "BRIGADA_JOB_DIR="+jobDir,
 		"BRIGADA_WORKER="+self, "RUNNER_ROOT="+filepath.Join(p.dir, "root"),
-		"BRIGADA_CANCEL_FILE="+filepath.Join(p.dir, "cancel"), "BRIGADA_TERMINATION_LOG="+filepath.Join(p.dir, "end"))
+		"BRIGADA_CANCEL_FILE="+filepath.Join(p.dir, "cancel"), "BRIGADA_TERMINATION_LOG="+filepath.Join(p.dir, "end"),
+		"BRIGADA_CGROUP="+filepath.Join(p.dir, "cgroup"))
 	p.cmd.Env = append(p.cmd.Env, env...)
 	p.cmd.Stderr = &p.stderr
 	out, err := p.cmd.StdoutPipe()
@@ -228,14 +229,18 @@ func (p *pod) seen() seen {
 	return s
 }
 
-// ends waits for the agent and checks its exit code and termination message, and that nothing leaked (C4).
-func (p *pod) ends(code int, want Report) {
+// ends waits for the agent, checks its exit code and termination message, and that nothing leaked (C4), and returns the
+// usage.
+func (p *pod) ends(code int, want Report) Usage {
 	p.Helper()
 	_, _ = io.Copy(io.Discard, p.stdout)
 	_ = p.cmd.Wait()
 	end, err := os.ReadFile(filepath.Join(p.dir, "end"))
 	var r Report
-	if err != nil || json.Unmarshal(end, &r) != nil || r != want || p.cmd.ProcessState.ExitCode() != code {
+	bad := err != nil || json.Unmarshal(end, &r) != nil
+	usage := r.Usage
+	r.Usage = Usage{}
+	if bad || r != want || p.cmd.ProcessState.ExitCode() != code {
 		p.Errorf("exit code %d, termination message %s (%v); want %d, %+v\n%s", p.cmd.ProcessState.ExitCode(), end, err,
 			code, want, p.stderr.String())
 	}
@@ -244,11 +249,14 @@ func (p *pod) ends(code int, want Report) {
 			p.Errorf("%q is in the log or the termination message", secret)
 		}
 	}
+	return usage
 }
 
-func TestJob(t *testing.T) { // A2, A3, A7, A8, A9
+func TestJob(t *testing.T) { // A2, A3, A7, A8, A9, S5
 	t.Parallel()
-	p := startPod(t, "succeed", nil, "CI=maybe")
+	dir := t.TempDir()
+	cgroup(t, dir, idleCgroup())
+	p := startPod(t, "succeed", nil, "CI=maybe", "BRIGADA_CGROUP="+dir)
 	s := p.seen()
 	units := make([]uint16, len(s.Body)/2)
 	_, _ = binary.Decode(s.Body, binary.LittleEndian, units)
@@ -273,7 +281,10 @@ func TestJob(t *testing.T) { // A2, A3, A7, A8, A9
 	if slices.ContainsFunc(s.Env, func(kv string) bool { return strings.HasPrefix(kv, "BRIGADA_") }) {
 		t.Error("the Worker's environment has BRIGADA_ variables")
 	}
-	p.ends(100, Report{V: 1, WorkerExit: 100, WorkerVersion: "2.338.2"})
+	u := p.ends(100, Report{V: 1, WorkerExit: 100, WorkerVersion: "2.338.2"})
+	if u.WorkingSetMax != 600 || u.MemoryPeak != 5000 || u.Duration <= 0 || time.Since(u.EndedAt) > time.Minute {
+		t.Errorf("usage %+v", u)
+	}
 	if p.renewals.Load() != 1 || !strings.Contains(p.stderr.String(), "worker stderr\n") {
 		t.Errorf("%d renewals, stderr:\n%s", p.renewals.Load(), p.stderr.String())
 	}

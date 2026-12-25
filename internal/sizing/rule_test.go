@@ -132,13 +132,13 @@ func TestCPURequest(t *testing.T) {
 	}
 }
 
-func TestOOMBumpWithoutMeterRecord(t *testing.T) {
+func TestOOMBumpWithoutMeasurement(t *testing.T) {
 	now := time.Now()
 	exact := []run{
 		{job: "j", at: now.Add(-3 * time.Hour), ws: 1 * gib, limit: 6 * gib, complete: true},
 		{job: "j", at: now.Add(-2 * time.Hour), ws: 1 * gib, limit: 6 * gib, complete: true},
 		{job: "j", at: now.Add(-1 * time.Hour), ws: 1 * gib, limit: 6 * gib, complete: true},
-		{job: "j", at: now, limit: 6 * gib, oom: true}, // the meter left no record
+		{job: "j", at: now, limit: 6 * gib, oom: true}, // not measured
 	}
 	rec := recommend(exact, exact, core.Size{MemoryLimit: 6 * gib, MemoryRequest: 3 * gib, CPU: 1}, memCap)
 	if rec.Reason != "oom" || rec.MemoryLimit != 9*gib {

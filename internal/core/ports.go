@@ -105,9 +105,6 @@ type Status struct {
 	EndedAt   time.Time
 	Size      Size   // as applied; Reason is empty
 	Report    Report // the agent's termination message
-	// Meter is the termination message of the usage sidecar. MeterDone is false while one is still expected.
-	Meter     string
-	MeterDone bool
 }
 
 // Report is the agent's termination message.
@@ -116,6 +113,19 @@ type Report struct {
 	WorkerExit    int    `json:"worker_exit"`
 	WorkerVersion string `json:"worker_version,omitempty"`
 	Reason        string `json:"reason,omitempty"`
+	// Usage is zero when the agent could not measure it, and when an OOM kill took the agent along.
+	Usage Measurement `json:"usage,omitzero"`
+}
+
+// Measurement is what the main container used while the Worker ran.
+type Measurement struct {
+	EndedAt            time.Time `json:"ended_at"`
+	Duration           float64   `json:"duration_s"`
+	WorkingSetMax      uint64    `json:"working_set_max_bytes"`
+	MemoryPeak         uint64    `json:"memory_peak_bytes"` // with the page cache
+	CPU                float64   `json:"cpu_s"`
+	MemoryPressureFull float64   `json:"memory_pressure_full_s"`
+	CPUPressureSome    float64   `json:"cpu_pressure_some_s"`
 }
 
 // Executor runs jobs in pods.
@@ -185,7 +195,7 @@ type Usage struct {
 	Size        Size // recommended at the start
 	MemoryLimit int64
 	OOMKilled   bool
-	Meter       string // the usage sidecar's message, empty without one
+	Measured    Measurement // zero without one
 }
 
 // Sizer chooses sizes and learns from finished jobs.

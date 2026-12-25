@@ -53,6 +53,7 @@ type Report struct {
 	WorkerExit    int    `json:"worker_exit"`
 	WorkerVersion string `json:"worker_version,omitempty"`
 	Reason        string `json:"reason,omitempty"`
+	Usage         Usage  `json:"usage,omitzero"`
 }
 
 func newReport(workerExit int, reason string) Report {
@@ -152,6 +153,7 @@ func load(log *slog.Logger, signals <-chan os.Signal, root string) (*agent, erro
 		log:        log,
 		job:        utf16LE(raw),
 		cancelFile: cmp.Or(os.Getenv("BRIGADA_CANCEL_FILE"), "/brigada/control/cancel"),
+		cgroup:     cmp.Or(os.Getenv("BRIGADA_CGROUP"), "/sys/fs/cgroup"),
 		signals:    signals,
 		renew: func(ctx context.Context) error {
 			_, err := msg.Renew(ctx, client)
@@ -166,6 +168,7 @@ type agent struct {
 	log        *slog.Logger
 	job        []byte // as the Worker reads it
 	cancelFile string
+	cgroup     string // the container's own
 	signals    <-chan os.Signal
 	renew      func(context.Context) error
 	complete   func(context.Context) error // as failed, with shutdownText
@@ -175,14 +178,16 @@ type agent struct {
 }
 
 // run returns the report and the exit code of the process.
-func (a *agent) run(ctx context.Context) (Report, int) {
+func (a *agent) run(ctx context.Context) (report Report, exit int) {
 	poll := time.NewTicker(time.Second)
 	defer poll.Stop()
 	if reason := a.takeLock(ctx, poll.C); reason != "" {
 		return newReport(neverRan, reason), agentFailed
 	}
+	measured := a.measure()
 	w, err := a.start()
 	if err != nil {
+		measured()
 		return newReport(neverRan, "could not start the Worker: "+cause(err)), agentFailed
 	}
 	a.log.Info("Worker started")
@@ -199,6 +204,8 @@ func (a *agent) run(ctx context.Context) (Report, int) {
 	renewing, stopRenewing := context.WithCancel(ctx)
 	defer stopRenewing()
 	wg.Go(func() { a.keepLock(renewing, gone) })
+	var usage Usage
+	defer func() { report.Usage = usage }()
 
 	// The Worker reads a single frame after its job, so only the first one counts.
 	sent := false
@@ -238,6 +245,7 @@ func (a *agent) run(ctx context.Context) (Report, int) {
 	var completion chan error // open while the agent completes the job
 	completed := false
 	end := func(code int) (Report, int) {
+		usage = measured() // first, since the completion can take seconds
 		if completion != nil && !completedJob(code) {
 			completed = <-completion == nil
 		}

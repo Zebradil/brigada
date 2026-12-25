@@ -18,13 +18,13 @@ import (
 // nil, is what was last seen of it.
 func status(pod *corev1.Pod, gone bool, now time.Time) core.Status {
 	if pod == nil {
-		return core.Status{Phase: core.Missing, Reason: "the job's pod does not exist", ExitCode: -1, MeterDone: true}
+		return core.Status{Phase: core.Missing, Reason: "the job's pod does not exist", ExitCode: -1}
 	}
 	cs := container(pod.Status.ContainerStatuses, runner)
 	ended := cs.State.Terminated
 	over := pod.Status.Phase == corev1.PodFailed || pod.Status.Phase == corev1.PodSucceeded
 
-	st := core.Status{Phase: core.Waiting, ExitCode: -1, Size: appliedSize(pod, cs), MeterDone: true}
+	st := core.Status{Phase: core.Waiting, ExitCode: -1, Size: appliedSize(pod, cs)}
 	if run := cs.State.Running; run != nil {
 		st.Phase, st.StartedAt = core.Running, run.StartedAt.Time
 	}
@@ -46,14 +46,6 @@ func status(pod *corev1.Pod, gone bool, now time.Time) core.Status {
 		!now.Before(pod.DeletionTimestamp.Add(lostAfter))
 	if ended != nil || over || lost {
 		st.Phase = core.Ended
-	}
-	if hasMeter(pod) {
-		m := container(pod.Status.InitContainerStatuses, meter).State.Terminated
-		if m != nil {
-			st.Meter = m.Message
-		}
-		// Before the runner has ended, the sidecar would be restarted and leave another message.
-		st.MeterDone = gone || over || st.Phase == core.Ended && (ended == nil || m != nil)
 	}
 	if lost {
 		st.Reason = "the job's pod was deleted, and its node did not confirm the end"
@@ -77,12 +69,6 @@ func container(all []corev1.ContainerStatus, name string) corev1.ContainerStatus
 		}
 	}
 	return corev1.ContainerStatus{}
-}
-
-func hasMeter(pod *corev1.Pod) bool {
-	return slices.ContainsFunc(pod.Spec.InitContainers, func(c corev1.Container) bool {
-		return c.Name == meter && c.RestartPolicy != nil && *c.RestartPolicy == corev1.ContainerRestartPolicyAlways
-	})
 }
 
 func appliedSize(pod *corev1.Pod, cs corev1.ContainerStatus) core.Size {
@@ -142,7 +128,7 @@ func reason(pod *corev1.Pod, st *core.Status, ended *corev1.ContainerStateTermin
 	started := !st.StartedAt.IsZero()
 	if !started {
 		for _, c := range pod.Status.InitContainerStatuses {
-			if t := c.State.Terminated; byItself(t) && t.ExitCode != 0 && c.Name != meter {
+			if t := c.State.Terminated; byItself(t) && t.ExitCode != 0 {
 				return fmt.Sprintf("the job's pod could not start: init container %s ended with exit code %d%s",
 					c.Name, t.ExitCode, suffix(t.Reason))
 			}
